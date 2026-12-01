@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { auth } from "../firebase";
 import { CircularProgress, Card, CardMedia, CardContent, Typography, Button, Grid, Chip, Box } from "@mui/material";
 import useStore from "../store/useStore";
 import { toast } from "react-toastify";
@@ -8,6 +10,8 @@ import axios from "axios";
 import "react-toastify/dist/ReactToastify.css";
 
 const ProductCard = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -63,6 +67,11 @@ const ProductCard = () => {
   };
 
   const handleAddToCart = async (id) => {
+    if (!auth.currentUser) {
+      toast.info("Sign in to add items to your bag.");
+      navigate("/login", { state: { from: location.pathname } });
+      return;
+    }
     try {
       await addToCart(id);
       toast.success("Item added to cart!");
@@ -120,7 +129,7 @@ const ProductCard = () => {
           </Button>
         </Box>
       ) : (
-        <Grid container spacing={3} justifyContent="center">
+        <Grid container spacing={3} justifyContent="flex-start" className="product-grid">
           {products.map((product) => (
             <Grid item key={product.id} xs={12} sm={6} md={4} lg={3}>
               <Card
