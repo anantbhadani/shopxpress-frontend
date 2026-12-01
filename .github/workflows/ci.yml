@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - hardening/phase-1-security
+      - security/phase-4-payment-and-privacy
   pull_request:
     branches:
       - main
