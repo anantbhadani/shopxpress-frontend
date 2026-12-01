@@ -109,4 +109,6 @@ This repository is a React SPA. GitHub Pages deployment requires a configured bu
 
 Phase 1 is being developed on `hardening/phase-1-security`. The tracked local `.env` was removed from this branch and `.env.example` now contains placeholders only. The setup guide no longer contains project-specific Firebase configuration. Protected API calls must use a Firebase ID token; localStorage flags are not an authorization boundary.
 
-Review the branch and pull request before merging. Cart token propagation, checkout/order integrity, payment-provider verification, UI behavior, automated tests, and GitHub Pages deployment remain subsequent work.
+Phase 2 standardizes frontend identity on Firebase ID-token state, removes the duplicate browser-side account creation after backend signup, checks admin access using verified token claims, and sends ID tokens explicitly with cart requests. Cart errors now propagate to the UI instead of showing success after failed requests. The backend cart API distinguishes decrementing a quantity from removing the entire item.
+
+Review the branch and pull request before merging. Checkout/order integrity, payment-provider verification, full automated tests, and GitHub Pages deployment remain subsequent work. These changes have not yet been validated with a live Firebase/Firestore integration.
