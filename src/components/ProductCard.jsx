@@ -39,7 +39,7 @@ const ProductCard = () => {
       if (sortBy) params.append("sortBy", sortBy);
 
       const response = await axios.get(
-        `${(process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\\/$/, "")}/products?${params.toString()}`
+        `${(process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "")}/products?${params.toString()}`
       );
       setProducts(response.data.products || []);
     } catch (error) {
