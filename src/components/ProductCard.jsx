@@ -96,10 +96,11 @@ const ProductCard = () => {
   };
 
   return (
-    <div style={{ maxWidth: "1200px", margin: "auto", padding: "20px" }}>
-      <Typography variant="h4" align="center" gutterBottom>
-        Products
-      </Typography>
+    <div className="products-page">
+      <div className="products-heading">
+        <div><span className="eyebrow eyebrow--dark">THE SHOPXPRESS COLLECTION</span><h1>Find your next favourite.</h1></div>
+        <p>Useful finds, feel-good prices, all in one place.</p>
+      </div>
 
       {/* Search and Filter Component */}
       <SearchAndFilter
