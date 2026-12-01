@@ -3,7 +3,7 @@ import { BrowserRouter as Router, Link, useLocation } from "react-router-dom";
 import { FaHome, FaBox, FaShoppingCart } from "react-icons/fa";
 import styled from "styled-components";
 import axios from "axios";
-import { onAuthStateChanged } from "firebase/auth";
+import { onIdTokenChanged } from "firebase/auth";
 import { auth } from "./firebase";
 import "./styles/app.css";
 import "./styles/pullToRefresh.css"; // Import the CSS for animation
@@ -136,7 +136,7 @@ function App() {
 
   // Check authentication status on component mount
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    const unsubscribe = onIdTokenChanged(auth, async (user) => {
       if (user) {
         const token = await user.getIdToken();
         axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
@@ -144,6 +144,7 @@ function App() {
         localStorage.setItem("isAuthenticated", "true");
       } else {
         delete axios.defaults.headers.common["Authorization"];
+        useStore.getState().resetCart();
         setIsAuthenticated(false);
         localStorage.removeItem("isAuthenticated");
       }
