@@ -1,6 +1,7 @@
 import React, { createContext, useEffect, useMemo, useState } from "react";
 import { onIdTokenChanged, signOut } from "firebase/auth";
 import { auth } from "../firebase";
+import useStore from "../store/useStore";
 
 export const AuthContext = createContext({
   user: null,
@@ -29,6 +30,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem("email");
         localStorage.removeItem("username");
         localStorage.removeItem("userRole");
+        useStore.getState().resetCart();
         setAuthLoading(false);
         return;
       }
