@@ -92,8 +92,6 @@ const AdminPage = () => {
           return;
         }
 
-        const token = await user.getIdToken();
-        localStorage.setItem("authToken", token);
         await Promise.all([loadProducts(), loadOrders()]);
       } catch (error) {
         console.error("Admin session verification failed:", error);
