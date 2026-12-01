@@ -125,7 +125,6 @@ const AdminPage = () => {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-          withCredentials: true,
         }
       );
       setOrders(response.data.orders || []);
@@ -154,7 +153,6 @@ const AdminPage = () => {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-          withCredentials: true,
         }
       );
 
@@ -300,7 +298,6 @@ const AdminPage = () => {
           "Content-Type": "multipart/form-data",
           Authorization: `Bearer ${token}`,
         },
-        withCredentials: true,
       };
 
       if (editingProduct) {
@@ -352,7 +349,6 @@ const AdminPage = () => {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-          withCredentials: true,
         }
       );
       toast.success("Product deleted successfully!");
