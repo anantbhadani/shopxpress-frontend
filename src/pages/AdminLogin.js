@@ -16,6 +16,8 @@ import { AdminPanelSettings } from "@mui/icons-material";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
+const API_URL = (process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "");
+
 const AdminLogin = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -33,14 +35,13 @@ const AdminLogin = () => {
       // First authenticate with Firebase
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
-      const token = await user.getIdToken();
+      const token = await user.getIdToken(true);
 
       // Then verify with backend to get role
       const response = await axios.post(
-        `${process.env.REACT_APP_API_URL}/users/login`,
-        { email, password },
-        { 
-          withCredentials: true,
+        `${API_URL}/users/login`,
+        {},
+        {
           headers: {
             Authorization: `Bearer ${token}`,
           }
@@ -54,7 +55,6 @@ const AdminLogin = () => {
         localStorage.setItem("email", response.data.users.email);
         localStorage.setItem("userRole", "admin");
         localStorage.setItem("username", response.data.users.name);
-        localStorage.setItem("authToken", token);
 
         toast.success("Admin login successful!", { position: "top-right" });
         setTimeout(() => {
