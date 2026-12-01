@@ -166,7 +166,7 @@ const Checkout = () => {
       const user = auth.currentUser;
       if (!user) {
         toast.error("Please login to continue.");
-        navigate("/");
+        navigate("/login");
         return;
       }
 
@@ -220,7 +220,7 @@ const Checkout = () => {
       const user = auth.currentUser;
       if (!user) {
         toast.error("Please login to continue.");
-        navigate("/");
+        navigate("/login");
         return;
       }
 
