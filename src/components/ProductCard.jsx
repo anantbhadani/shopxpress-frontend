@@ -39,7 +39,7 @@ const ProductCard = () => {
       if (sortBy) params.append("sortBy", sortBy);
 
       const response = await axios.get(
-        `${process.env.REACT_APP_API_URL}/products?${params.toString()}`
+        `${(process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\\/$/, "")}/products?${params.toString()}`
       );
       setProducts(response.data.products || []);
     } catch (error) {
@@ -62,9 +62,13 @@ const ProductCard = () => {
     setSortBy(sort);
   };
 
-  const handleAddToCart = (id) => {
-    addToCart(id);
-    toast.success("Item added to cart!");
+  const handleAddToCart = async (id) => {
+    try {
+      await addToCart(id);
+      toast.success("Item added to cart!");
+    } catch (error) {
+      toast.error(error.message || "Unable to add this item to your cart.");
+    }
   };
 
   const handleProductClick = (product) => {
