@@ -130,7 +130,6 @@ const UserDashboard = () => {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-          withCredentials: true,
         }
       );
       const ordersData = response.data.orders || [];
@@ -160,7 +159,6 @@ const UserDashboard = () => {
             headers: {
               Authorization: `Bearer ${token}`,
             },
-            withCredentials: true,
           }
         );
         const ordersData = response.data.orders || [];
@@ -226,7 +224,6 @@ const UserDashboard = () => {
             "Content-Type": "multipart/form-data",
             Authorization: `Bearer ${token}`,
           },
-          withCredentials: true,
         }
       );
 
@@ -473,7 +470,6 @@ const UserDashboard = () => {
                                             headers: {
                                               Authorization: `Bearer ${token}`,
                                             },
-                                            withCredentials: true,
                                           }
                                         );
                                         toast.success("Order cancelled successfully!");
