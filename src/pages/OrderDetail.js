@@ -45,7 +45,6 @@ const OrderDetail = () => {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-          withCredentials: true,
         }
       );
       setOrder(response.data.order);
