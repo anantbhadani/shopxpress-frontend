@@ -32,7 +32,6 @@ const Cart = () => {
     decrementCartItem,
     clearCart,
     isLoading,
-    error,
   } = useStore((state) => state); // Get Zustand state and actions
 
   const [openClearDialog, setOpenClearDialog] = useState(false);
@@ -54,9 +53,10 @@ const Cart = () => {
           const localCart = localStorage.getItem("cart");
           if (localCart) {
             const parsedCart = JSON.parse(localCart);
-            useStore.setState({ cart: Array.isArray(parsedCart) ? parsedCart : [] });
+            const guestItems = Array.isArray(parsedCart) ? parsedCart : [];
+            useStore.setState({ cart: guestItems });
+            if (guestItems.length > 0) setShowLoginDialog(true);
           }
-          if (cart.length > 0) setShowLoginDialog(true);
         }
       } catch (err) {
         if (active) setLocalError(err.message || "Failed to load your cart.");
