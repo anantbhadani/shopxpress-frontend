@@ -32,7 +32,7 @@ const ProductModal = ({ open, onClose, product }) => {
     setLoadingReviews(true);
     try {
       const response = await axios.get(
-        `${process.env.REACT_APP_API_URL}/products/${product.id}/reviews`
+        `${(process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\\/$/, "")}/products/${product.id}/reviews`
       );
       const reviewsData = response.data.reviews || [];
       setReviews(reviewsData);
@@ -59,14 +59,18 @@ const ProductModal = ({ open, onClose, product }) => {
     }
   }, [open, product, loadReviews]);
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (product.quantity === 0) {
       toast.error("Product is out of stock!");
       return;
     }
-    addToCart(product.id);
-    toast.success("Item added to cart!");
-    onClose();
+    try {
+      await addToCart(product.id);
+      toast.success("Item added to cart!");
+      onClose();
+    } catch (error) {
+      toast.error(error.message || "Unable to add this item to your cart.");
+    }
   };
 
   if (!product) return null;
