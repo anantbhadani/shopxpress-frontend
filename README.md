@@ -107,4 +107,6 @@ This repository is a React SPA. GitHub Pages deployment requires a configured bu
 
 ## Current hardening work
 
-See the active pull request and commit history for reviewed changes. Do not merge the hardening branch until the remaining authentication, cart, order, payment, and test work has been completed.
+Phase 1 is being developed on `hardening/phase-1-security`. The tracked local `.env` was removed from this branch and `.env.example` now contains placeholders only. The setup guide no longer contains project-specific Firebase configuration. Protected API calls must use a Firebase ID token; localStorage flags are not an authorization boundary.
+
+Review the branch and pull request before merging. Cart token propagation, checkout/order integrity, payment-provider verification, UI behavior, automated tests, and GitHub Pages deployment remain subsequent work.
