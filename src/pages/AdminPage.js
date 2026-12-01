@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { onAuthStateChanged } from "firebase/auth";
+import { getIdTokenResult, onAuthStateChanged, signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import {
   Container,
@@ -51,6 +51,8 @@ import { toast } from "react-toastify";
 import axios from "axios";
 import { fetchProducts } from "../api/products";
 
+const API_BASE_URL = (process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "");
+
 const AdminPage = () => {
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -63,6 +65,7 @@ const AdminPage = () => {
   const [editingProduct, setEditingProduct] = useState(null);
   const [formData, setFormData] = useState({
     name: "",
+    category: "",
     price: "",
     description: "",
     quantity: "",
@@ -72,27 +75,30 @@ const AdminPage = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Verify admin access
-    const userRole = localStorage.getItem("userRole");
-    const isAuth = localStorage.getItem("isAuthenticated");
-    
-    if (userRole !== "admin" || isAuth !== "true") {
-      navigate("/admin-login");
-      return;
-    }
-
-    // Set up Firebase auth state listener
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (user) {
+      if (!user) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("userRole");
+        localStorage.removeItem("isAuthenticated");
+        navigate("/admin-login", { replace: true });
+        return;
+      }
+
+      try {
+        const tokenResult = await getIdTokenResult(user, true);
+        if (tokenResult.claims.role !== "admin") {
+          await signOut(auth);
+          navigate("/admin-login", { replace: true });
+          return;
+        }
+
         const token = await user.getIdToken();
         localStorage.setItem("authToken", token);
-        // Load products and orders after authentication is confirmed
-        loadProducts();
-        loadOrders();
-      } else {
-        // If user is not authenticated, redirect to login
-        localStorage.clear();
-        navigate("/admin-login");
+        await Promise.all([loadProducts(), loadOrders()]);
+      } catch (error) {
+        console.error("Admin session verification failed:", error);
+        await signOut(auth);
+        navigate("/admin-login", { replace: true });
       }
     });
 
@@ -120,7 +126,7 @@ const AdminPage = () => {
 
       const token = await user.getIdToken();
       const response = await axios.get(
-        `${process.env.REACT_APP_API_URL}/orders/admin/all`,
+        `${API_BASE_URL}/orders/admin/all`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -147,7 +153,7 @@ const AdminPage = () => {
 
       const token = await user.getIdToken();
       await axios.put(
-        `${process.env.REACT_APP_API_URL}/orders/${orderId}/status`,
+        `${API_BASE_URL}/orders/${orderId}/status`,
         { status: newStatus },
         {
           headers: {
@@ -223,6 +229,7 @@ const AdminPage = () => {
       setEditingProduct(product);
       setFormData({
         name: product.name || "",
+        category: product.category || "",
         price: product.price || "",
         description: product.description || "",
         quantity: product.quantity || "",
@@ -233,6 +240,7 @@ const AdminPage = () => {
       setEditingProduct(null);
       setFormData({
         name: "",
+        category: "",
         price: "",
         description: "",
         quantity: "",
@@ -286,6 +294,7 @@ const AdminPage = () => {
 
       const formDataToSend = new FormData();
       formDataToSend.append("name", formData.name);
+      formDataToSend.append("category", formData.category);
       formDataToSend.append("price", formData.price);
       formDataToSend.append("description", formData.description);
       formDataToSend.append("quantity", formData.quantity);
@@ -303,7 +312,7 @@ const AdminPage = () => {
       if (editingProduct) {
         // Update product
         await axios.put(
-          `${process.env.REACT_APP_API_URL}/products/update/${editingProduct.id}`,
+          `${API_BASE_URL}/products/update/${editingProduct.id}`,
           formDataToSend,
           config
         );
@@ -311,7 +320,7 @@ const AdminPage = () => {
       } else {
         // Add new product
         await axios.post(
-          `${process.env.REACT_APP_API_URL}/products/add`,
+          `${API_BASE_URL}/products/add`,
           formDataToSend,
           config
         );
@@ -344,7 +353,7 @@ const AdminPage = () => {
       const token = await user.getIdToken();
       
       await axios.delete(
-        `${process.env.REACT_APP_API_URL}/products/delete/${productId}`,
+        `${API_BASE_URL}/products/delete/${productId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -359,10 +368,18 @@ const AdminPage = () => {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.clear();
-    toast.success("Logged out successfully!");
-    navigate("/admin-login");
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      localStorage.removeItem("authToken");
+      localStorage.removeItem("userRole");
+      localStorage.removeItem("isAuthenticated");
+      toast.success("Logged out successfully!");
+      navigate("/admin-login", { replace: true });
+    } catch (error) {
+      console.error("Admin sign-out failed:", error);
+      toast.error("Unable to sign out. Please try again.");
+    }
   };
 
   if (loading) {
@@ -440,6 +457,9 @@ const AdminPage = () => {
                     <Typography variant="h6" gutterBottom>
                       {product.name}
                     </Typography>
+                    {product.category && (
+                      <Chip label={product.category} size="small" sx={{ mb: 1 }} />
+                    )}
                     <Typography variant="body2" color="textSecondary" gutterBottom>
                       {product.description}
                     </Typography>
@@ -494,6 +514,15 @@ const AdminPage = () => {
               />
               <TextField
                 fullWidth
+                label="Category"
+                name="category"
+                value={formData.category}
+                onChange={handleInputChange}
+                margin="normal"
+                required
+              />
+              <TextField
+                fullWidth
                 label="Price"
                 name="price"
                 type="number"
@@ -525,7 +554,7 @@ const AdminPage = () => {
               />
               <Box marginTop={2}>
                 <input
-                  accept="image/*"
+                  accept="image/png,image/jpeg"
                   style={{ display: "none" }}
                   id="image-upload"
                   type="file"
