@@ -29,6 +29,7 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Build production frontend
+        if: always()
         env:
           CI: false
           REACT_APP_API_URL: https://shopxpress-backend.onrender.com/api
