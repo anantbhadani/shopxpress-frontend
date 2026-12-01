@@ -131,7 +131,8 @@ const Cart = () => {
   }, 0);
 
   const tax = subtotal * 0.1; // Assume 10% sales tax
-  const grandTotal = subtotal + tax;
+  const shipping = cart.length > 0 ? 50 : 0;
+  const grandTotal = subtotal + tax + shipping;
 
   // Login Dialog
   const handleLoginDialogClose = () => {
