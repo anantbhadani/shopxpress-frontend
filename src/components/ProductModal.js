@@ -32,7 +32,7 @@ const ProductModal = ({ open, onClose, product }) => {
     setLoadingReviews(true);
     try {
       const response = await axios.get(
-        `${(process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\\/$/, "")}/products/${product.id}/reviews`
+        `${(process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "")}/products/${product.id}/reviews`
       );
       const reviewsData = response.data.reviews || [];
       setReviews(reviewsData);
