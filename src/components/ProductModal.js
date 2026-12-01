@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { auth } from "../firebase";
 import {
   Dialog,
   DialogTitle,
@@ -20,7 +22,7 @@ import { toast } from "react-toastify";
 import useStore from "../store/useStore";
 import axios from "axios";
 
-const ProductModal = ({ open, onClose, product }) => {
+const ProductModal = ({ open, onClose, product }) => {\n  const navigate = useNavigate();\n  const location = useLocation();
   const [reviews, setReviews] = useState([]);
   const [averageRating, setAverageRating] = useState(0);
   const [loadingReviews, setLoadingReviews] = useState(false);
