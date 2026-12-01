@@ -288,7 +288,7 @@ const Checkout = () => {
   }
 
   return (
-    <Container maxWidth="lg" style={{ marginTop: 100, marginBottom: 50 }}>
+    <Container maxWidth="lg" className="checkout-page">
       <Typography variant="h4" gutterBottom>
         Checkout
       </Typography>
