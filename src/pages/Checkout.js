@@ -245,7 +245,7 @@ const Checkout = () => {
         return;
       }
 
-      toast.success("Order placed successfully!");
+      toast.success(`Order placed successfully! Final total: ₹${Number(response.data.order.total).toFixed(2)}`);
       
       // Clear cart
       useStore.getState().resetCart();
@@ -542,7 +542,7 @@ const Checkout = () => {
                     <Typography>₹{shipping.toFixed(2)}</Typography>
                   </Box>
                   <Box display="flex" justifyContent="space-between" mt={2} pt={2} borderTop="1px solid #ddd">
-                    <Typography variant="h6">Total:</Typography>
+                    <Typography variant="h6">Estimated Total:</Typography>
                     <Typography variant="h6">₹{total.toFixed(2)}</Typography>
                   </Box>
                 </Box>
