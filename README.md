@@ -115,6 +115,6 @@ Review the branch and pull request before merging. Checkout/order integrity, pay
 
 ## Phase 3 — checkout and order handling
 
-Checkout now submits only the shipping address and Cash on Delivery selection. Online card/UPI options are hidden until a real provider integration is available; browser-generated payment IDs and client-declared payment statuses are not valid proof of payment. The backend is authoritative for product prices, stock, tax, shipping, order totals, and inventory updates. The cart summary includes the fixed shipping charge used by the order API.
+Checkout now submits only the shipping address and Cash on Delivery selection. Online card/UPI options are hidden until a real provider integration is available; browser-generated payment IDs and client-declared payment statuses are not valid proof of payment. The backend is authoritative for product prices, stock, tax, shipping, order totals, and inventory updates; the success message displays the persisted server-calculated order total. The cart summary includes the fixed shipping charge used by the order API.
 
 Order cancellation uses the authenticated order endpoint and the shared configured API base URL. Successful order creation clears the local cart cache after the backend atomically clears the Firestore cart. These changes still require live Firebase/Firestore checkout testing.
