@@ -43,6 +43,8 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 import "react-toastify/dist/ReactToastify.css";
 
+const API_URL = (process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "");
+
 const UserDashboard = () => {
   const [user, setUser] = useState(null);
   const [orders, setOrders] = useState([]);
@@ -64,8 +66,8 @@ const UserDashboard = () => {
       if (firebaseUser) {
         setIsAuthenticated(true);
         // Check if user is admin - redirect to admin page
-        const userRole = localStorage.getItem("userRole");
-        if (userRole === "admin") {
+        const tokenResult = await firebaseUser.getIdTokenResult();
+        if (tokenResult.claims.role === "admin") {
           navigate("/admin-dashboard");
           return;
         }
@@ -85,12 +87,11 @@ const UserDashboard = () => {
     try {
       const token = await auth.currentUser?.getIdToken();
       const response = await axios.get(
-        `${process.env.REACT_APP_API_URL}/users/profile`,
+        `${API_URL}/users/profile`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-          withCredentials: true,
         }
       );
       setUser(response.data.user);
@@ -124,7 +125,7 @@ const UserDashboard = () => {
     try {
       const token = await auth.currentUser?.getIdToken();
       const response = await axios.get(
-        `${process.env.REACT_APP_API_URL}/orders`,
+        `${API_URL}/orders`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -154,7 +155,7 @@ const UserDashboard = () => {
       try {
         const token = await auth.currentUser?.getIdToken();
         const response = await axios.get(
-          `${process.env.REACT_APP_API_URL}/orders`,
+          `${API_URL}/orders`,
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -218,7 +219,7 @@ const UserDashboard = () => {
       }
 
       await axios.put(
-        `${process.env.REACT_APP_API_URL}/users/profile`,
+        `${API_URL}/users/profile`,
         formDataToSend,
         {
           headers: {
