@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - security/phase-4-payment-and-privacy
+    paths:
+      - package.json
+      - package-lock.json
   workflow_dispatch:
 
 permissions:
