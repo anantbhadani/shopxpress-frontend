@@ -1,16 +1,20 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase";
 import axios from "axios";
-import { TextField, Button, Typography, Card, CardContent, CircularProgress } from "@mui/material";
+import { TextField, Button, CircularProgress } from "@mui/material";
+import { FiArrowLeft, FiArrowUpRight } from "react-icons/fi";
 import { ToastContainer, toast } from "react-toastify";
+import BrandLogo from "./BrandLogo";
+import "../styles/auth.css";
 import "react-toastify/dist/ReactToastify.css";
 
 const API_URL = (process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "");
 
 const AuthForm = ({ onLogin }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,54 +24,32 @@ const AuthForm = ({ onLogin }) => {
   const handleAuth = async (event) => {
     event.preventDefault();
     setIsLoading(true);
-
     try {
       if (isSignup) {
-        // The backend creates the Firebase account. Do not create it a second time in the browser.
-        await axios.post(`${API_URL}/users/signup`, {
-          name: name.trim(),
-          email: email.trim(),
-          password,
-        });
-        toast.success("Account created. Signing you in...");
+        await axios.post(API_URL + "/users/signup", { name: name.trim(), email: email.trim(), password });
       }
-
-      // Firebase Authentication is the identity provider; the backend only verifies its ID token.
       const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
       const token = await credential.user.getIdToken(true);
-      const response = await axios.post(
-        `${API_URL}/users/login`,
-        {},
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-
+      const response = await axios.post(API_URL + "/users/login", {}, { headers: { Authorization: "Bearer " + token } });
       const account = response.data.users;
       const role = account.role === "admin" ? "admin" : "user";
       localStorage.setItem("userId", account.uid);
       localStorage.setItem("email", account.email || credential.user.email || "");
       localStorage.setItem("username", account.name || credential.user.displayName || "");
-      localStorage.setItem("userRole", role); // Display cache only; server authorization uses custom claims.
+      localStorage.setItem("userRole", role);
       localStorage.setItem("isAuthenticated", "true");
-
-      toast.success(response.data.message || "Login successful!");
+      toast.success(response.data.message || "Welcome to ShopXpress!");
       if (onLogin) onLogin();
-      navigate(role === "admin" ? "/admin-dashboard" : "/", { replace: true });
-      setName("");
-      setEmail("");
-      setPassword("");
+      const requestedPath = location.state?.from;
+      navigate(role === "admin" ? "/admin-dashboard" : (requestedPath || "/"), { replace: true });
     } catch (error) {
       console.error("Authentication failed:", error);
       const code = error.code;
       let message = error.response?.data?.message || "Unable to sign in. Please try again.";
-      if (code === "auth/invalid-credential" || code === "auth/user-not-found" || code === "auth/wrong-password") {
-        message = "Invalid email or password.";
-      } else if (code === "auth/email-already-in-use") {
-        message = "This email is already registered. Please log in.";
-      } else if (code === "auth/weak-password") {
-        message = "Password should be at least 6 characters.";
-      } else if (code === "auth/too-many-requests") {
-        message = "Too many attempts. Please wait before trying again.";
-      }
+      if (["auth/invalid-credential", "auth/user-not-found", "auth/wrong-password"].includes(code)) message = "Invalid email or password.";
+      else if (code === "auth/email-already-in-use") message = "This email is already registered. Please sign in.";
+      else if (code === "auth/weak-password") message = "Password should be at least 6 characters.";
+      else if (code === "auth/too-many-requests") message = "Too many attempts. Please wait before trying again.";
       toast.error(message);
     } finally {
       setIsLoading(false);
@@ -75,31 +57,37 @@ const AuthForm = ({ onLogin }) => {
   };
 
   return (
-    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "100vh", backgroundColor: "#f4f4f4" }}>
-      <ToastContainer />
-      <Card style={{ width: 350, padding: 20, textAlign: "center" }}>
-        <CardContent>
-          <Typography variant="h5">{isSignup ? "Create an Account" : "Welcome to ShopXpress"}</Typography>
+    <div className="auth-page">
+      <ToastContainer position="top-right" />
+      <section className="auth-panel">
+        <aside className="auth-story">
+          <Link to="/"><BrandLogo light /></Link>
+          <div className="auth-story-copy">
+            <span>GOOD FINDS START HERE</span>
+            <h1>A brighter way<br />to <em>shop.</em></h1>
+            <p>Your favourites, your orders and a smoother shopping experience — all in one happy place.</p>
+          </div>
+          <div className="auth-story-foot">SHOP SMART. LIVE BRIGHT. &nbsp; ✳</div>
+        </aside>
+        <div className="auth-form-wrap">
+          <Link to="/" className="auth-forgot"><FiArrowLeft /> Back to storefront</Link>
+          <h2>{isSignup ? "Create your account" : "Welcome back"}</h2>
+          <p>{isSignup ? "A few details and you’re ready to discover." : "Sign in to pick up right where you left off."}</p>
           <form onSubmit={handleAuth}>
-            {isSignup && (
-              <TextField fullWidth label="Full Name" margin="normal" value={name} onChange={(e) => setName(e.target.value)} required />
-            )}
-            <TextField fullWidth label="Email" type="email" margin="normal" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <TextField fullWidth label="Password" type="password" margin="normal" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            <Button type="submit" fullWidth disabled={isLoading || (isSignup && !name.trim()) || !email.trim() || !password} style={{ backgroundColor: "#d4c618", color: "#fff", marginTop: 15 }}>
-              {isLoading ? <CircularProgress size={24} color="inherit" /> : isSignup ? "Sign Up" : "Login"}
+            {isSignup && <TextField fullWidth label="Full name" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" />}
+            <TextField fullWidth label="Email address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+            <TextField fullWidth label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete={isSignup ? "new-password" : "current-password"} />
+            <Button type="submit" fullWidth disabled={isLoading || (isSignup && !name.trim()) || !email.trim() || !password} className="auth-submit">
+              {isLoading ? <CircularProgress size={22} color="inherit" /> : isSignup ? "Create account" : "Sign in"} <FiArrowUpRight />
             </Button>
           </form>
-          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10 }}>
-            <Typography variant="body2" style={{ cursor: "pointer" }}>Forgot Password?</Typography>
-            <Typography variant="body2" style={{ cursor: "pointer" }} onClick={() => setIsSignup((value) => !value)}>
-              {isSignup ? "Already have an account? Login" : "Create an Account"}
-            </Typography>
-          </div>
-        </CardContent>
-      </Card>
+          <div className="auth-divider">YOUR SHOPXPRESS ACCOUNT</div>
+          <button className="auth-switch" type="button" onClick={() => setIsSignup((value) => !value)}>
+            {isSignup ? "Already have an account? Sign in" : "New to ShopXpress? Create an account"}
+          </button>
+        </div>
+      </section>
     </div>
   );
 };
-
 export default AuthForm;
