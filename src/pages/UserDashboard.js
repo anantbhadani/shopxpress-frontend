@@ -306,7 +306,7 @@ const UserDashboard = () => {
               variant="contained"
               color="primary"
               size="large"
-              onClick={() => navigate("/")}
+              onClick={() => navigate("/login")}
             >
               Login
             </Button>
