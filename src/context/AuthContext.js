@@ -30,6 +30,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem("email");
         localStorage.removeItem("username");
         localStorage.removeItem("userRole");
+        localStorage.removeItem("authToken");
         useStore.getState().resetCart();
         setAuthLoading(false);
         return;
