@@ -24,13 +24,13 @@ import axios from "axios";
 import { auth } from "../firebase";
 import useStore from "../store/useStore";
 
-const API_URL = process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api";
+const API_URL = (process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "");
 
 const Checkout = () => {
   const navigate = useNavigate();
   const cart = useStore((state) => state.cart);
   const [loading, setLoading] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [paymentMethod, setPaymentMethod] = useState("cod");
   const [shippingAddress, setShippingAddress] = useState({
     fullName: "",
     address: "",
@@ -53,7 +53,7 @@ const Checkout = () => {
   const [paymentId, setPaymentId] = useState(null);
   const [showCVV, setShowCVV] = useState(false);
 
-  const subtotal = cart.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  const subtotal = cart.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
   const tax = subtotal * 0.1;
   const shipping = 50;
   const total = subtotal + tax + shipping;
@@ -226,30 +226,8 @@ const Checkout = () => {
 
       const token = await user.getIdToken();
 
-      // Payment processing
-      let paymentStatus = "completed";
-      let finalPaymentId = paymentId;
-
-      if (paymentMethod === "card") {
-        // Use the verified payment ID
-        finalPaymentId = paymentId;
-        paymentStatus = "completed";
-      } else if (paymentMethod === "upi") {
-        // For UPI, generate payment ID
-        finalPaymentId = `PAY_UPI_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-        paymentStatus = "completed";
-      } else {
-        // Cash on Delivery
-        finalPaymentId = null;
-        paymentStatus = "pending";
-      }
-
-      const orderData = {
-        shippingAddress,
-        paymentMethod,
-        paymentId: finalPaymentId,
-        paymentStatus,
-      };
+      // Payment state is decided by the backend; never send client-generated payment proof.
+      const orderData = { shippingAddress, paymentMethod: "cod" };
 
       const response = await axios.post(
         `${API_URL}/orders`,
@@ -270,7 +248,7 @@ const Checkout = () => {
       toast.success("Order placed successfully!");
       
       // Clear cart
-      useStore.getState().clearCart();
+      useStore.getState().resetCart();
       
       // Navigate to order confirmation
       navigate(`/user-dashboard`);
@@ -395,11 +373,10 @@ const Checkout = () => {
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value)}
                   >
-                    <FormControlLabel value="cash" control={<Radio />} label="Cash on Delivery" />
-                    <FormControlLabel value="card" control={<Radio />} label="Credit/Debit Card" />
-                    <FormControlLabel value="upi" control={<Radio />} label="UPI" />
+                    <FormControlLabel value="cod" control={<Radio />} label="Cash on Delivery" />
                   </RadioGroup>
                 </FormControl>
+                <Alert severity="info" sx={{ mt: 2 }}>Online payments are temporarily unavailable. Cash on Delivery is the only enabled payment method until a real payment provider is integrated.</Alert>
               </Box>
 
               {/* Card Payment Details */}
