@@ -172,7 +172,7 @@ const Cart = () => {
         </DialogActions>
       </Dialog>
 
-      <div style={{ padding: "20px", maxWidth: "900px", margin: "auto", marginTop: "80px" }}>
+      <div className="cart-page">
         <Typography variant="h4" align="center" gutterBottom>
           Your Cart ({cart.length} items)
         </Typography>
