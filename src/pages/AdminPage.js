@@ -256,6 +256,7 @@ const AdminPage = () => {
     setEditingProduct(null);
     setFormData({
       name: "",
+      category: "",
       price: "",
       description: "",
       quantity: "",
@@ -591,6 +592,7 @@ const AdminPage = () => {
               color="primary"
               disabled={
                 !formData.name ||
+                !formData.category ||
                 !formData.price ||
                 !formData.description ||
                 !formData.quantity ||
