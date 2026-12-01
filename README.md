@@ -88,7 +88,7 @@ Checkout currently supports **Cash on Delivery only**. No card, UPI, OTP, or oth
 ## Security and privacy
 
 - Backend endpoints must authenticate Firebase ID tokens and authorize customer/admin operations server-side.
-- Do not use localStorage role flags as proof of identity or authorization.
+- Do not use localStorage role flags as proof of identity or authorization. Firebase ID tokens are obtained from the Firebase SDK for authenticated API calls rather than duplicated into localStorage.
 - Do not store payment-card numbers, CVVs, bank credentials, or OTPs.
 - Collect only information needed for account and delivery fulfilment; provide a clear privacy notice, retention/deletion process, and account/data deletion workflow before public launch.
 - Keep Firebase Admin credentials only in the backend's secret manager.
