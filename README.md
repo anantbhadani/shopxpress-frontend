@@ -99,7 +99,7 @@ Checkout currently supports **Cash on Delivery only**. No card, UPI, OTP, or oth
 
 The backend currently has 18 passing automated unit tests for token/role middleware, order validation, server-side pricing, inventory deduction, payment-method rejection, order ownership, and cancellation idempotency. These are not live Firebase/Firestore integration tests.
 
-The latest frontend CI run before the current syntax fix failed because `src/components/SearchAndFilter.js` contained an invalid regular expression. That syntax issue has been corrected on the security branch; a fresh CI run is required to confirm the build. The same CI run reported 74 production dependency advisories (12 low, 16 moderate, 40 high, 6 critical). These must be remediated and re-audited; do not use `npm audit fix --force` blindly against the legacy Create React App toolchain.
+The syntax error in `src/components/SearchAndFilter.js` has been corrected. The subsequent frontend CI build completed successfully. The dependency audit still reports 74 advisories in the current lockfile (12 low, 16 moderate, 40 high, 6 critical), so the workflow remains red even when the build step passes. A guarded workflow now attempts non-breaking `npm audit fix` updates and commits the lockfile only if the production build succeeds; its result is still pending. The legacy Create React App toolchain may require a planned migration to Vite to fully remove its vulnerable build dependencies. Do not use `npm audit fix --force` blindly.
 
 No complete browser end-to-end test suite, live Firebase checkout test, accessibility audit, or production security assessment has been completed.
 
