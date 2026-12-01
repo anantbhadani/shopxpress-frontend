@@ -68,6 +68,12 @@ const ProductModal = ({ open, onClose, product }) => {
       toast.error("Product is out of stock!");
       return;
     }
+    if (!auth.currentUser) {
+      toast.info("Sign in to add items to your bag.");
+      onClose();
+      navigate("/login", { state: { from: location.pathname } });
+      return;
+    }
     try {
       await addToCart(product.id);
       toast.success("Item added to cart!");
