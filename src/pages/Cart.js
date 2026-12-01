@@ -20,75 +20,53 @@ import {
 } from "@mui/material";
 import { Add, Remove, Delete, Login } from "@mui/icons-material";
 import { toast } from "react-toastify"; // Import toast for notifications
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../firebase";
 
 const Cart = () => {
   const navigate = useNavigate();
-  const { userId } = useContext(AuthContext); // Get userId
+  const { userId, isAuthenticated, authLoading } = useContext(AuthContext);
   const {
     cart,
     fetchCart,
     addToCart,
     removeFromCart,
+    decrementCartItem,
     clearCart,
     isLoading,
     error,
   } = useStore((state) => state); // Get Zustand state and actions
 
   const [openClearDialog, setOpenClearDialog] = useState(false);
-  const [localError, setLocalError] = useState(error); // Local state for error handling
+  const [localError, setLocalError] = useState(null); // Local state for user-facing errors
   const [initialLoading, setInitialLoading] = useState(true); // Track initial load
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showLoginDialog, setShowLoginDialog] = useState(false);
 
-  // Check Firebase authentication
+  // The authenticated Firestore cart is authoritative after sign-in.
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      setIsAuthenticated(!!firebaseUser);
-      if (!firebaseUser && cart.length > 0) {
-        // Show login dialog if user has items in cart but is not authenticated
-        setShowLoginDialog(true);
-      }
-    });
-    return () => unsubscribe();
-  }, [cart.length]);
-
-  // Fetch cart when component mounts
-  useEffect(() => {
+    if (authLoading) return;
+    let active = true;
     const loadCartData = async () => {
       setInitialLoading(true);
+      setLocalError(null);
       try {
-        // Check Firebase auth first
-        const firebaseUser = auth.currentUser;
-        if (firebaseUser) {
-          const localCart = localStorage.getItem("cart");
-          if (localCart) {
-            useStore.setState({ cart: JSON.parse(localCart) });
-          } else {
-            await fetchCart(userId);
-          }
+        if (isAuthenticated && userId) {
+          await fetchCart();
         } else {
-          // If not authenticated, load from localStorage only
           const localCart = localStorage.getItem("cart");
           if (localCart) {
             const parsedCart = JSON.parse(localCart);
-            useStore.setState({ cart: parsedCart });
-            // Show login dialog if cart has items
-            if (parsedCart.length > 0) {
-              setShowLoginDialog(true);
-            }
+            useStore.setState({ cart: Array.isArray(parsedCart) ? parsedCart : [] });
           }
+          if (cart.length > 0) setShowLoginDialog(true);
         }
       } catch (err) {
-        setLocalError("Failed to load cart");
+        if (active) setLocalError(err.message || "Failed to load your cart.");
       } finally {
-        setInitialLoading(false);
+        if (active) setInitialLoading(false);
       }
     };
-
     loadCartData();
-  }, [isAuthenticated, userId, fetchCart]);
+    return () => { active = false; };
+  }, [authLoading, isAuthenticated, userId, fetchCart]);
 
   // Store cart in localStorage whenever it updates
   useEffect(() => {
@@ -97,35 +75,46 @@ const Cart = () => {
     }
   }, [cart]);
 
-  const handleAddItem = (productId) => {
-    if (isAuthenticated && userId) {
-      addToCart(productId);
-    } else {
-      setLocalError("User is not authenticated.");
+  const handleAddItem = async (productId) => {
+    try {
+      await addToCart(productId);
+      setLocalError(null);
+    } catch (err) {
+      setLocalError(err.message || "Unable to add this item.");
     }
   };
 
-  const handleRemoveItem = (productId) => {
-    if (isAuthenticated && userId) {
-      removeFromCart(productId); // Trigger removeFromCart
-    } else {
-      setLocalError("User is not authenticated.");
+  const handleDecrementItem = async (productId) => {
+    try {
+      await decrementCartItem(productId);
+      setLocalError(null);
+    } catch (err) {
+      setLocalError(err.message || "Unable to update this item.");
+    }
+  };
+
+  const handleRemoveItem = async (productId) => {
+    try {
+      await removeFromCart(productId);
+      setLocalError(null);
+    } catch (err) {
+      setLocalError(err.message || "Unable to remove this item.");
     }
   };
 
   const handleClearCart = async () => {
     if (isAuthenticated && userId) {
-      setLocalError(null); // Reset previous errors (if any)
+      setLocalError(null);
 
       // Set loading state directly from Zustand
       // useStore.setState({ isLoading: true }); // Set isLoading to true for progress indication
 
       try {
-        await clearCart(); // Call the Zustand action to clear the cart
+        await clearCart();
         setOpenClearDialog(false); // Close the confirmation dialog
-        toast.success("Cart cleared successfully!"); // Show success message
+        toast.success("Cart cleared successfully!");
       } catch (error) {
-        setLocalError("Failed to clear cart. Please try again.");
+        setLocalError(error.message || "Failed to clear cart. Please try again.");
       } finally {
         // useStore.setState({ isLoading: false }); // Reset loading state when done
       }
@@ -136,8 +125,8 @@ const Cart = () => {
 
   // Calculate totals
   const subtotal = cart.reduce((acc, item) => {
-    const price = item.price || 0; // Default to 0 if price is invalid
-    const quantity = item.quantity || 0; // Default to 0 if quantity is invalid
+    const price = Number(item.price) || 0;
+    const quantity = Number(item.quantity) || 0;
     return acc + price * quantity;
   }, 0);
 
@@ -221,7 +210,7 @@ const Cart = () => {
               <CardContent sx={{ flex: "1 0 auto" }}>
                 <Typography variant="h6">{item.name}</Typography>
                 <Typography variant="body2" color="textSecondary">
-                  Price: Rs.{item.price.toFixed(2)}
+                  Price: Rs.{Number(item.price || 0).toFixed(2)}
                 </Typography>
 
                 {/* Quantity Control */}
@@ -230,7 +219,7 @@ const Cart = () => {
                     <IconButton
                       size="small"
                       color="primary"
-                      onClick={() => handleRemoveItem(item.productId)}
+                      onClick={() => handleDecrementItem(item.productId)}
                       disabled={item.quantity <= 1}
                     >
                       <Remove />
