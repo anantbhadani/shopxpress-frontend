@@ -1,71 +1,36 @@
 import React, { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { CircularProgress, Box } from "@mui/material";
-import { onAuthStateChanged } from "firebase/auth";
+import { onIdTokenChanged } from "firebase/auth";
 import { auth } from "../firebase";
 
 const ProtectedAdminRoute = ({ children }) => {
-  const [isChecking, setIsChecking] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [status, setStatus] = useState("checking");
 
   useEffect(() => {
-    // Set up Firebase auth state listener
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        // User is authenticated in Firebase
-        // Check if they have admin role in localStorage
-        const userRole = localStorage.getItem("userRole");
-        const isAuthenticated = localStorage.getItem("isAuthenticated");
-        
-        if (userRole === "admin" && isAuthenticated === "true") {
-          setIsAdmin(true);
-        } else {
-          setIsAdmin(false);
-        }
-      } else {
-        // User not authenticated in Firebase
-        setIsAdmin(false);
+    const unsubscribe = onIdTokenChanged(auth, async (user) => {
+      if (!user) {
+        setStatus("denied");
+        return;
       }
-      setIsChecking(false);
+      try {
+        const tokenResult = await user.getIdTokenResult();
+        setStatus(tokenResult.claims.role === "admin" ? "allowed" : "denied");
+      } catch (error) {
+        console.error("Unable to verify administrator claim:", error.message);
+        setStatus("denied");
+      }
     });
-
-    // If Firebase auth is already initialized, check immediately
-    // Otherwise, wait for onAuthStateChanged
-    if (auth.currentUser) {
-      const userRole = localStorage.getItem("userRole");
-      const isAuthenticated = localStorage.getItem("isAuthenticated");
-      
-      if (userRole === "admin" && isAuthenticated === "true") {
-        setIsAdmin(true);
-        setIsChecking(false);
-      } else {
-        setIsAdmin(false);
-        setIsChecking(false);
-      }
-    }
-
-    return () => unsubscribe();
+    return unsubscribe;
   }, []);
 
-  if (isChecking) {
-    return (
-      <Box
-        display="flex"
-        justifyContent="center"
-        alignItems="center"
-        minHeight="100vh"
-      >
-        <CircularProgress />
-      </Box>
-    );
+  if (status === "checking") {
+    return <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh"><CircularProgress /></Box>;
   }
-
-  if (!isAdmin) {
+  if (status !== "allowed") {
     return <Navigate to="/admin-login" replace />;
   }
-
   return children;
 };
 
 export default ProtectedAdminRoute;
-
