@@ -141,7 +141,7 @@ const Cart = () => {
 
   const handleLogin = () => {
     setShowLoginDialog(false);
-    navigate("/");
+    navigate("/login");
   };
 
   return (
