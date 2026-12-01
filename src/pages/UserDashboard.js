@@ -39,7 +39,7 @@ import {
 } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import axios from "axios";
-import { onAuthStateChanged } from "firebase/auth";
+import { onIdTokenChanged } from "firebase/auth";
 import { auth } from "../firebase";
 import "react-toastify/dist/ReactToastify.css";
 
@@ -62,7 +62,7 @@ const UserDashboard = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         setIsAuthenticated(true);
         // Check if user is admin - redirect to admin page
@@ -467,7 +467,7 @@ const UserDashboard = () => {
                                       try {
                                         const token = await auth.currentUser?.getIdToken();
                                         await axios.post(
-                                          `${process.env.REACT_APP_API_URL}/orders/${order.id}/cancel`,
+                                          `${API_URL}/orders/${order.id}/cancel`,
                                           {},
                                           {
                                             headers: {
