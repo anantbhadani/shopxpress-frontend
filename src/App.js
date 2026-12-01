@@ -1,234 +1,98 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { BrowserRouter as Router, Link, useLocation } from "react-router-dom";
-import { FaHome, FaBox, FaShoppingCart } from "react-icons/fa";
-import styled from "styled-components";
+import { FiArrowUpRight, FiMenu, FiShoppingBag, FiUser, FiX } from "react-icons/fi";
 import axios from "axios";
 import { onIdTokenChanged } from "firebase/auth";
 import { auth } from "./firebase";
 import "./styles/app.css";
-import "./styles/pullToRefresh.css"; // Import the CSS for animation
-import UserProfile from "./pages/Profile";
+import "./styles/pullToRefresh.css";
 import useStore from "./store/useStore";
 import AppRouter from "./AppRouter";
 import ErrorBoundary from "./components/ErrorBoundary";
+import BrandLogo from "./components/BrandLogo";
 
-// Styled Components for Navbar
-const Navbar = styled.header`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background-color: ${props => props.$isScrolled ? 'rgba(36, 41, 46, 0.5)' : '#24292e'};
-  backdrop-filter: ${props => props.$isScrolled ? 'blur(10px)' : 'none'};
-  transition: background-color 0.3s ease, backdrop-filter 0.3s ease;
-  padding: 12px 20px;
-  color: white;
-  position: fixed;
-  width: 100%;
-  top: 0;
-  left: 0;
-  z-index: 1000;
-`;
-
-const NavbarLeft = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 20px;
-
-  a {
-    color: white;
-    text-decoration: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 16px;
-    font-weight: 500;
-
-    &:hover {
-      color: #61dafb;
-    }
-  }
-`;
-
-
-const NavbarRight = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 20px;
-`;
-
-const CartIconContainer = styled(Link)`
-  position: relative;
-  color: white;
-  text-decoration: none;
-
-  .cart-count {
-    position: absolute;
-    top: -5px;
-    right: -10px;
-    background: red;
-    color: white;
-    font-size: 12px;
-    padding: 2px 6px;
-    border-radius: 50%;
-  }
-`;
-
-// Navbar component that checks if we're on admin route or if user is admin
-const NavbarWrapper = ({ isAuthenticated, cart, handleLogout }) => {
+const SiteHeader = ({ user, role, cartCount, onLogout }) => {
   const location = useLocation();
-  const userRole = localStorage.getItem("userRole");
-  const [isScrolled, setIsScrolled] = React.useState(false);
-
-  // Handle scroll event to make navbar transparent
-  React.useEffect(() => {
-    const handleScroll = () => {
-      const scrollPosition = window.scrollY;
-      setIsScrolled(scrollPosition > 50); // Start transparency after 50px scroll
-    };
-
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-  
-  // Don't show user navbar on admin routes (admin-login, admin dashboard)
-  if (location.pathname.startsWith("/admin")) {
-    return null;
-  }
-  
-  // Don't show navbar if user is admin (admins should only use admin interface)
-  // This prevents admin from seeing Home, Products, Cart navigation
-  if (userRole === "admin") {
-    return null;
-  }
-
-  // Only show navbar for authenticated regular users (not admins)
-  if (!isAuthenticated) {
-    return null;
-  }
-
-  // Show navbar only for regular authenticated users
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [location.pathname]);
+  if (location.pathname.startsWith("/admin")) return null;
   return (
-    <Navbar $isScrolled={isScrolled}>
-      <NavbarLeft>
-        <Link to="/">
-          <FaHome size={24} /> Home
-        </Link>
-        <Link to="/products">
-          <FaBox size={24} /> Products
-        </Link>
-      </NavbarLeft>
-      <NavbarRight>
-        <CartIconContainer to="/cart">
-          <FaShoppingCart size={24} />
-          {cart.length > 0 && <span className="cart-count">{cart.length}</span>}
-        </CartIconContainer>
-        <UserProfile isLoggedIn={isAuthenticated} onLogout={handleLogout} />
-      </NavbarRight>
-    </Navbar>
+    <header className="site-header">
+      <div className="site-header__inner">
+        <Link to="/" className="site-brand" aria-label="ShopXpress home"><BrandLogo /></Link>
+        <button className="mobile-menu-toggle" onClick={() => setMenuOpen((open) => !open)} aria-label={menuOpen ? "Close navigation" : "Open navigation"}>
+          {menuOpen ? <FiX /> : <FiMenu />}
+        </button>
+        <nav className={"site-nav" + (menuOpen ? " site-nav--open" : "")} aria-label="Main navigation">
+          <Link to="/" className={location.pathname === "/" ? "is-active" : ""}>Home</Link>
+          <Link to="/products" className={location.pathname === "/products" ? "is-active" : ""}>Shop all</Link>
+          {user && role !== "admin" && <Link to="/user-dashboard">My orders</Link>}
+          <div className="site-nav__actions">
+            {user && role !== "admin" ? (
+              <>
+                <Link to="/cart" className="header-cart" aria-label={"Shopping bag, " + cartCount + " items"}>
+                  <FiShoppingBag /><span>Bag</span>{cartCount > 0 && <b>{cartCount}</b>}
+                </Link>
+                <Link to="/user-dashboard" className="header-account"><FiUser /> Account</Link>
+                <button className="header-login header-login--quiet" onClick={onLogout}>Sign out</button>
+              </>
+            ) : (
+              <Link to={role === "admin" ? "/admin-dashboard" : "/login"} className="header-login">
+                {role === "admin" ? "Admin panel" : "Sign in"} <FiArrowUpRight />
+              </Link>
+            )}
+          </div>
+        </nav>
+      </div>
+    </header>
   );
 };
 
 function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [authLoading, setAuthLoading] = useState(true); // Track auth initialization
+  const [user, setUser] = useState(null);
+  const [role, setRole] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const cart = useStore((state) => state.cart);
-
-  // Check authentication status on component mount
   useEffect(() => {
-    const unsubscribe = onIdTokenChanged(auth, async (user) => {
-      if (user) {
-        const token = await user.getIdToken();
-        axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
-        setIsAuthenticated(true);
-        localStorage.setItem("isAuthenticated", "true");
+    const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        try {
+          const values = await Promise.all([firebaseUser.getIdToken(), firebaseUser.getIdTokenResult()]);
+          axios.defaults.headers.common.Authorization = "Bearer " + values[0];
+          setUser(firebaseUser);
+          setRole(values[1].claims.role === "admin" ? "admin" : "user");
+        } catch (error) {
+          console.error("Unable to refresh session:", error.message);
+          setUser(firebaseUser);
+          setRole(null);
+        }
       } else {
-        delete axios.defaults.headers.common["Authorization"];
+        delete axios.defaults.headers.common.Authorization;
         useStore.getState().resetCart();
-        setIsAuthenticated(false);
-        localStorage.removeItem("isAuthenticated");
+        setUser(null);
+        setRole(null);
       }
-      setAuthLoading(false); // Auth state determined
+      setAuthLoading(false);
     });
-
-    return () => unsubscribe();
+    return unsubscribe;
   }, []);
-
-  // Handle login and logout
-  function handleLogin() {
-    // Handled by onAuthStateChanged
-  }
-
-  function handleLogout() {
-    auth.signOut();
-  }
-
-  // Pull to Refresh Logic
-  useEffect(() => {
-    let startY = 0;
-    let isPulledDown = false;
-
-    const handleTouchStart = (e) => {
-      if (window.scrollY === 0) {
-        startY = e.touches[0].clientY;
-      }
-    };
-
-    const handleTouchMove = (e) => {
-      const currentY = e.touches[0].clientY;
-      if (currentY - startY > 100) {
-        isPulledDown = true;
-      }
-    };
-
-    const handleTouchEnd = () => {
-      if (isPulledDown) {
-        setIsRefreshing(true);
-        setTimeout(() => {
-          window.location.reload();
-        }, 1500);
-      }
-    };
-
-    document.addEventListener("touchstart", handleTouchStart);
-    document.addEventListener("touchmove", handleTouchMove);
-    document.addEventListener("touchend", handleTouchEnd);
-
-    return () => {
-      document.removeEventListener("touchstart", handleTouchStart);
-      document.removeEventListener("touchmove", handleTouchMove);
-      document.removeEventListener("touchend", handleTouchEnd);
-    };
-  }, []);
-
+  const handleLogout = async () => {
+    try { await auth.signOut(); } catch (error) { console.error("Sign out failed:", error); }
+  };
   return (
     <Router>
-      <div className="app">
-        {isRefreshing && (
-          <div className="refresh-indicator">
-            <div className="spinner"></div>
-            Refreshing...
+      <div className="app-shell">
+        <SiteHeader user={user} role={role} cartCount={cart.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)} onLogout={handleLogout} />
+        <main className="app-main"><ErrorBoundary><AppRouter authLoading={authLoading} /></ErrorBoundary></main>
+        <footer className="site-footer">
+          <div className="site-footer__inner">
+            <Link to="/" className="site-footer__brand"><BrandLogo light /></Link>
+            <p>Good finds. Great prices. Delivered with a little extra joy.</p>
+            <span>© {new Date().getFullYear()} ShopXpress</span>
           </div>
-        )}
-
-        {/* Navbar - Only shown for regular users, not on admin routes */}
-        <NavbarWrapper 
-          isAuthenticated={isAuthenticated} 
-          cart={cart} 
-          handleLogout={handleLogout} 
-        />
-
-        {/* Router */}
-        <ErrorBoundary>
-          <AppRouter 
-            isAuthenticated={isAuthenticated} 
-            handleLogin={handleLogin}
-            authLoading={authLoading}
-          />
-        </ErrorBoundary>
+        </footer>
       </div>
     </Router>
   );
 }
-
 export default App;
