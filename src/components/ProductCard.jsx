@@ -8,6 +8,7 @@ import ProductModal from "./ProductModal";
 import SearchAndFilter from "./SearchAndFilter";
 import axios from "axios";
 import "react-toastify/dist/ReactToastify.css";
+import "../styles/products.css";
 
 const ProductCard = () => {
   const navigate = useNavigate();
