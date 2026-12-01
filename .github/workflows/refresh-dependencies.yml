@@ -1,0 +1,51 @@
+name: Refresh vulnerable frontend lockfile
+
+on:
+  push:
+    branches:
+      - security/phase-4-payment-and-privacy
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out security branch
+        uses: actions/checkout@v5
+        with:
+          ref: security/phase-4-payment-and-privacy
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install current locked dependencies
+        run: npm ci
+      - name: Apply non-breaking npm security updates
+        run: npm audit fix || true
+      - name: Build frontend
+        env:
+          CI: false
+          REACT_APP_API_URL: https://shopxpress-backend.onrender.com/api
+          REACT_APP_FIREBASE_API_KEY: ${{ secrets.REACT_APP_FIREBASE_API_KEY }}
+          REACT_APP_FIREBASE_AUTH_DOMAIN: ${{ secrets.REACT_APP_FIREBASE_AUTH_DOMAIN }}
+          REACT_APP_FIREBASE_PROJECT_ID: ${{ secrets.REACT_APP_FIREBASE_PROJECT_ID }}
+          REACT_APP_FIREBASE_STORAGE_BUCKET: ${{ secrets.REACT_APP_FIREBASE_STORAGE_BUCKET }}
+          REACT_APP_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.REACT_APP_FIREBASE_MESSAGING_SENDER_ID }}
+          REACT_APP_FIREBASE_APP_ID: ${{ secrets.REACT_APP_FIREBASE_APP_ID }}
+        run: npm run build
+      - name: Commit lockfile if build succeeds
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "No non-breaking lockfile updates were produced."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "chore(deps): apply non-breaking security updates"
+          git push origin HEAD:security/phase-4-payment-and-privacy
