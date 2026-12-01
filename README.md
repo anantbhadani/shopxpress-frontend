@@ -1,133 +1,145 @@
 # ShopXpress — Frontend
 
-React single-page storefront and admin interface for the ShopXpress e-commerce application.
+ShopXpress is a React-based e-commerce storefront and administration interface. This repository contains the browser application only; the Node.js API is maintained separately in [shopxpress-backend](https://github.com/anantbhadani/shopxpress-backend).
 
-## Current project status
+## Project status
 
-This repository contains the customer storefront, Firebase client authentication, product browsing, cart UI, checkout, user dashboard, and admin interface. The application is under hardening. Payment screens currently include simulated/demo flows and must not be represented as real payment processing.
+**Development / hardening in progress. Not production-ready yet.**
+
+Current work is being kept on the `security/phase-4-payment-and-privacy` branch and reviewed through [frontend PR #2](https://github.com/anantbhadani/shopxpress-frontend/pull/2). The branch contains the earlier Phase 1–3 work, the storefront redesign, and Phase 4 payment/privacy changes. Nothing has been merged to `main` or deployed from this work.
+
+### Implemented scope
+
+- Public storefront at `/` and public product catalogue at `/products`; sign-in/sign-up at `/login`.
+- Responsive ShopXpress branding, custom SVG mark/favicon, animated storefront hero and redesigned catalogue/auth/cart/checkout/account styling.
+- Firebase client authentication using Firebase ID tokens for backend API calls.
+- Role-aware route guards based on verified Firebase token claims; frontend guards are navigation UX, not a substitute for backend authorization.
+- Authenticated cart operations, including add, decrement, remove and clear.
+- Server-calculated checkout totals, server-side product price/stock validation, transactional order creation/inventory deduction/cart clearing, and guarded cancellation.
+- Cash on Delivery only. Simulated card/UPI/OTP experiences have been removed; no online payment provider is integrated.
+- Build and dependency-audit steps in GitHub Actions; weekly Dependabot updates are configured.
 
 ## Technology
 
-- React 19 and React Scripts 5
-- React Router
+- React 19 with Create React App / React Scripts 5
+- React Router 7
 - Firebase Web SDK
-- Zustand for cart state
-- Axios for API requests
+- Zustand and Axios
 - Material UI, Bootstrap, Tailwind CSS, Styled Components
-- React Toastify
+- Framer Motion and React Toastify
 
-## Features
+## Routes
 
-- Customer sign-up and sign-in using Firebase Authentication
-- Product catalogue, search, sorting, category and stock filters
-- Product details and reviews
-- Cart and checkout interface
-- Order history and profile pages
-- Admin product and order management screens
-- Responsive layouts and toast notifications
-
-Feature availability depends on a correctly configured backend and Firebase project. See the known limitations below.
-
-## Repository structure
-
-```text
-src/
-  api/             API helpers
-  components/      Reusable UI and route guards
-  context/         Authentication context
-  pages/           Storefront, cart, checkout, profile and admin pages
-  store/           Zustand cart store
-  styles/          Application styles
-  firebase.js      Firebase Web SDK initialization
-  App.js           Application root
-  AppRouter.js     Route configuration
-public/            Static assets
-```
+| Route | Access | Purpose |
+|---|---|---|
+| `/` | Public | Storefront home |
+| `/products` | Public | Product catalogue |
+| `/login` | Public | Customer sign-in/sign-up |
+| `/admin-login` | Public | Admin sign-in entry |
+| `/cart` | Authenticated customer | Cart |
+| `/checkout` | Authenticated customer | COD checkout |
+| `/user-dashboard` | Authenticated customer | Account and order history |
+| `/orders/:orderId` | Authenticated customer | Order details |
+| `/admin-dashboard` | Admin claim required | Admin management |
+| `/dashboard` | Redirect | Redirects to customer dashboard |
 
 ## Requirements
 
-- Node.js 18 or later (use a currently supported LTS release)
+- Node.js 20 LTS recommended
 - npm
-- A Firebase project with Email/Password Authentication enabled
-- ShopXpress backend API configured and running
+- Firebase project with Email/Password Authentication enabled
+- ShopXpress backend API running and configured
 
-## Local setup
-
-1. Clone this repository and enter its directory.
-2. Install dependencies:
-
-   ```bash
-   npm ci
-   ```
-
-3. Copy `.env.example` to `.env` and fill in your Firebase web-app configuration and API URL.
-4. Start the development server:
-
-   ```bash
-   npm start
-   ```
-
-5. Create a production build:
-
-   ```bash
-   npm run build
-   ```
-
-## Configuration
-
-See [ENV_SETUP.md](./ENV_SETUP.md) and [.env.example](./.env.example).
-
-All `REACT_APP_*` values are embedded in the browser bundle. They are configuration, not secrets. Do not place service-account private keys, passwords, private API tokens, or payment credentials in frontend environment variables.
-
-## Backend
-
-The frontend expects the ShopXpress backend API. Configure `REACT_APP_API_URL` to the backend base URL ending in `/api`. See the backend repository README for server setup and API configuration.
-
-## Payment and security limitations
-
-- Checkout currently supports Cash on Delivery only. Simulated card/OTP UI and backend endpoints have been removed; no real payment provider is integrated.
-- Never collect or submit real card numbers, CVVs, OTPs, or bank credentials until a compliant, provider-hosted payment flow is implemented.
-- Frontend route guards improve navigation only. Backend authorization must enforce every protected operation.
-- Do not trust localStorage role or authentication flags as proof of identity.
-
-## Tests
-
-Run:
+## Local development
 
 ```bash
-npm test -- --watchAll=false
+npm ci
+cp .env.example .env
+# Edit .env with the Firebase Web App configuration and backend API URL.
+npm start
+```
+
+For a production build:
+
+```bash
 npm run build
 ```
 
-The repository currently has limited automated test coverage. A passing build does not establish that checkout, payment, inventory, or authentication flows are production-safe.
+Run frontend tests with:
 
-## Deployment
+```bash
+npm test -- --watchAll=false
+```
 
-This repository is a React SPA. GitHub Pages deployment requires a configured build-and-publish workflow, correct public path/routing fallback, and production environment variables at build time. Deployment will be configured only after backend and frontend fixes and verification are complete.
+## Environment configuration
 
-## Current hardening work
+See [ENV_SETUP.md](./ENV_SETUP.md) and [.env.example](./.env.example).
 
-Phase 1 is being developed on `hardening/phase-1-security`. The tracked local `.env` was removed from this branch and `.env.example` now contains placeholders only. The setup guide no longer contains project-specific Firebase configuration. Protected API calls must use a Firebase ID token; localStorage flags are not an authorization boundary.
+- `REACT_APP_API_URL` is the backend API base URL ending in `/api`.
+- `REACT_APP_FIREBASE_*` values are Firebase Web App configuration.
+- Create React App embeds `REACT_APP_*` values into the public JavaScript bundle. They are not secrets.
+- Never put Firebase Admin service-account credentials, private keys, passwords, private API tokens, or payment-provider secrets in this repository or frontend environment variables.
+- Restrict the Firebase Web API key in Google Cloud/Firebase settings to the APIs and web referrers required by the app.
 
-Phase 2 standardizes frontend identity on Firebase ID-token state, removes the duplicate browser-side account creation after backend signup, checks admin access using verified token claims, and sends ID tokens explicitly with cart requests. Cart errors now propagate to the UI instead of showing success after failed requests. The backend cart API distinguishes decrementing a quantity from removing the entire item.
+## Payment behaviour
 
-Review the branch and pull request before merging. Checkout/order integrity, payment-provider verification, full automated tests, and GitHub Pages deployment remain subsequent work. These changes have not yet been validated with a live Firebase/Firestore integration.
+Checkout currently supports **Cash on Delivery only**. No card, UPI, OTP, or other online payment provider is configured. The browser must never be trusted to declare an online payment completed or to supply an authoritative payment ID. A future provider integration must use provider-hosted/tokenized collection and server-side signature/webhook verification before an order is marked paid.
 
-## Phase 3 — checkout and order handling
+## Security and privacy
 
-Checkout now submits only the shipping address and Cash on Delivery selection. Online card/UPI options are hidden until a real provider integration is available; browser-generated payment IDs and client-declared payment statuses are not valid proof of payment. The backend is authoritative for product prices, stock, tax, shipping, order totals, and inventory updates; the success message displays the persisted server-calculated order total. The cart summary includes the fixed shipping charge used by the order API.
+- Backend endpoints must authenticate Firebase ID tokens and authorize customer/admin operations server-side.
+- Do not use localStorage role flags as proof of identity or authorization.
+- Do not store payment-card numbers, CVVs, bank credentials, or OTPs.
+- Collect only information needed for account and delivery fulfilment; provide a clear privacy notice, retention/deletion process, and account/data deletion workflow before public launch.
+- Keep Firebase Admin credentials only in the backend's secret manager.
+- Review Firebase Authentication authorized domains, Firestore rules, Storage rules, and API CORS origins before deployment.
+- Dependency auditing is currently reporting unresolved advisories; see CI and the open PR before release.
 
-Order cancellation uses the authenticated order endpoint and the shared configured API base URL. Successful order creation clears the local cart cache after the backend atomically clears the Firestore cart. These changes still require live Firebase/Firestore checkout testing.
+## Testing and known limitations
 
+The backend currently has 18 passing automated unit tests for token/role middleware, order validation, server-side pricing, inventory deduction, payment-method rejection, order ownership, and cancellation idempotency. These are not live Firebase/Firestore integration tests.
 
-## Phase 4 — payment and privacy hardening
+The latest frontend CI run before the current syntax fix failed because `src/components/SearchAndFilter.js` contained an invalid regular expression. That syntax issue has been corrected on the security branch; a fresh CI run is required to confirm the build. The same CI run reported 74 production dependency advisories (12 low, 16 moderate, 40 high, 6 critical). These must be remediated and re-audited; do not use `npm audit fix --force` blindly against the legacy Create React App toolchain.
 
-The checkout interface now offers Cash on Delivery only. The backend no longer contains demo card-generation, OTP-verification, or fake payment-processing endpoints. Backend CORS is exact-origin based; configure the eventual GitHub Pages origin through FRONTEND_URL. Error responses avoid returning stack traces and request data.
+No complete browser end-to-end test suite, live Firebase checkout test, accessibility audit, or production security assessment has been completed.
 
-## Storefront refresh — public home and visual redesign
+## Deployment plan
 
-The root route (`/`) is now a public ShopXpress storefront rather than a login screen. Visitors can explore the home page and product catalogue before creating an account. Sign-in and sign-up live at `/login`; cart, checkout, account and order actions remain protected. Guests who try to add a product are directed to sign in and returned to the catalogue afterward.
+The intended frontend host is **GitHub Pages**, after the project is complete and verified. No GitHub Pages deployment is configured or performed yet. Before publishing, configure the repository base path/build output and SPA deep-link fallback (or an appropriate routing strategy), provide build-time Firebase Web App configuration, and set `REACT_APP_API_URL` to the separately hosted backend.
 
-The refreshed experience introduces a responsive navigation bar, custom ShopXpress SVG brand mark and favicon, a warm high-energy storefront hero, animated product-shopping illustration, editorial discovery panels, responsive product cards, redesigned authentication screen, and a consistent visual treatment for cart, checkout and account pages. Motion respects the operating system's reduced-motion preference.
+GitHub Pages hosts static frontend files only. It cannot run this Node.js/Express API; the backend must remain on a suitable Node.js host.
 
-The new look uses DM Sans and Manrope with a warm cream, charcoal and energetic coral/orange palette. Google Fonts are loaded externally with system fallbacks.
+Vercel's Git integration is external to source code. To stop Vercel deployment attempts and related emails, disconnect the repository from the Vercel project in the Vercel dashboard under **Project Settings → Git**. Removing Vercel files or strings from GitHub does not disable an account-level integration. This repository work has not performed that dashboard action.
+
+## Phase history
+
+### Phase 1 — repository and credential hygiene
+- Removed the tracked local `.env` from the current hardening branch and added placeholder environment templates and ignore rules.
+- Replaced fixed administrator provisioning credentials with runtime environment variables.
+- Rewrote setup/security documentation.
+- **Important:** deleting a secret from the latest tree does not remove it from Git history. A Firebase Admin private key was previously committed; the exposure remains unresolved until the key is revoked/rotated and repository history is cleaned. Do not treat this branch as safe for production while that remains outstanding.
+
+### Phase 2 — authentication and cart
+- Standardized protected API calls on Firebase ID tokens in the Authorization header.
+- Uses verified Firebase custom claims for server-side admin role checks.
+- Removed duplicate browser-side account creation after backend signup.
+- Added authenticated cart endpoints and frontend cart handling with surfaced errors.
+
+### Phase 3 — order and inventory integrity
+- Backend derives product names/prices from current product documents rather than trusting browser-supplied prices.
+- Order creation validates address/quantity, checks stock, creates the order, decrements stock, and clears the server cart in a Firestore transaction.
+- COD is the only accepted checkout method; browser-supplied payment status/IDs are not accepted as proof of payment.
+- Cancellation checks ownership and status and restores stock only once.
+- Live Firestore transaction/concurrency behaviour still needs integration testing.
+
+### Phase 4 — payment and privacy hardening
+- Removed simulated payment UI and backend demo card/OTP/payment endpoints.
+- Checkout remains COD-only until a real payment provider is selected and integrated securely.
+- Backend CORS is configured using exact origins; the future GitHub Pages origin must be added to backend `FRONTEND_URL`.
+- Request body limits, proxy-hop configuration, reduced error detail, profile validation, and profile image signature checks were added.
+- Dependency audits are active but currently failing; remediation remains in progress.
+
+## Review
+
+- Frontend security PR: [#2](https://github.com/anantbhadani/shopxpress-frontend/pull/2)
+- Backend security PR: [#2](https://github.com/anantbhadani/shopxpress-backend/pull/2)
