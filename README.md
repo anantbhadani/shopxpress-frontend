@@ -4,7 +4,7 @@ React single-page storefront and admin interface for the ShopXpress e-commerce a
 
 ## Current project status
 
-This repository contains the customer storefront, Firebase client authentication, product browsing, cart UI, checkout demo, user dashboard, and admin interface. The application is under hardening. Payment screens currently include simulated/demo flows and must not be represented as real payment processing.
+This repository contains the customer storefront, Firebase client authentication, product browsing, cart UI, checkout, user dashboard, and admin interface. The application is under hardening. Payment screens currently include simulated/demo flows and must not be represented as real payment processing.
 
 ## Technology
 
@@ -85,8 +85,8 @@ The frontend expects the ShopXpress backend API. Configure `REACT_APP_API_URL` t
 
 ## Payment and security limitations
 
-- The current card/OTP and UPI experiences are simulations. No real card acquiring or UPI payment-provider verification is implemented.
-- Do not collect or submit real card numbers, CVVs, OTPs, or bank credentials through the demo flow.
+- Checkout currently supports Cash on Delivery only. Simulated card/OTP UI and backend endpoints have been removed; no real payment provider is integrated.
+- Never collect or submit real card numbers, CVVs, OTPs, or bank credentials until a compliant, provider-hosted payment flow is implemented.
 - Frontend route guards improve navigation only. Backend authorization must enforce every protected operation.
 - Do not trust localStorage role or authentication flags as proof of identity.
 
@@ -119,6 +119,10 @@ Checkout now submits only the shipping address and Cash on Delivery selection. O
 
 Order cancellation uses the authenticated order endpoint and the shared configured API base URL. Successful order creation clears the local cart cache after the backend atomically clears the Firestore cart. These changes still require live Firebase/Firestore checkout testing.
 
+
+## Phase 4 — payment and privacy hardening
+
+The checkout interface now offers Cash on Delivery only. The backend no longer contains demo card-generation, OTP-verification, or fake payment-processing endpoints. Backend CORS is exact-origin based; configure the eventual GitHub Pages origin through FRONTEND_URL. Error responses avoid returning stack traces and request data.
 
 ## Storefront refresh — public home and visual redesign
 
