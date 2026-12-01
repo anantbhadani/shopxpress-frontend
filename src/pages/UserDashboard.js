@@ -292,7 +292,7 @@ const UserDashboard = () => {
   // Guest Dashboard View
   if (!isAuthenticated && !loading) {
     return (
-      <Container maxWidth="lg" style={{ marginTop: 100, marginBottom: 50 }}>
+      <Container maxWidth="lg" className="account-page">
         <Box textAlign="center" py={8}>
           <Person sx={{ fontSize: 80, color: "text.secondary", mb: 2 }} />
           <Typography variant="h4" gutterBottom>
