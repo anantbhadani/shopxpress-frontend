@@ -22,7 +22,9 @@ import { toast } from "react-toastify";
 import useStore from "../store/useStore";
 import axios from "axios";
 
-const ProductModal = ({ open, onClose, product }) => {\n  const navigate = useNavigate();\n  const location = useLocation();
+const ProductModal = ({ open, onClose, product }) => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [reviews, setReviews] = useState([]);
   const [averageRating, setAverageRating] = useState(0);
   const [loadingReviews, setLoadingReviews] = useState(false);
