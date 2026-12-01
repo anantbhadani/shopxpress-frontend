@@ -34,7 +34,7 @@ const SearchAndFilter = ({ onSearch, onFilterChange, onSortChange }) => {
   const fetchCategories = async () => {
     try {
       const response = await axios.get(
-        `${process.env.REACT_APP_API_URL}/products/categories`
+        `${(process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\\/$/, "")}/products/categories`
       );
       setCategories(response.data.categories || []);
     } catch (error) {
