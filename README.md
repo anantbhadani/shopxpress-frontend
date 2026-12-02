@@ -96,8 +96,8 @@ Checkout supports **Cash on Delivery only**. No card, UPI, OTP, or other online 
 - Latest completed frontend CI run: [run #127](https://github.com/anantbhadani/shopxpress-frontend/actions/runs/46627819546).
 - `npm ci`: passed.
 - Production build: **passed**.
-- `npm audit --omit=dev --audit-level=high`: **failed** with 33 reported advisories: 20 high, 4 moderate, and 9 low; 0 critical.
-- The audit output identifies vulnerabilities in the legacy Create React App / React Scripts 5 dependency chain, including webpack-related packages, PostCSS, and serialize-javascript. A safe, controlled migration from CRA to Vite is still required; do not use `npm audit fix --force` blindly.
+- `npm audit --omit=dev --audit-level=high`: **failed** with 34 reported advisories: 21 high, 3 moderate, 9 low, and 1 critical.
+- The audit output includes the legacy Create React App / React Scripts 5 build chain because `react-scripts` is currently declared under `dependencies` rather than `devDependencies`. Findings include webpack-related packages, `websocket-driver` (critical), PostCSS, and serialize-javascript. These packages are primarily build/development tooling and are not necessarily shipped in the static bundle, but they remain a local development-server and CI supply-chain risk. A controlled CRA-to-Vite migration and correct dependency classification are required; do not use `npm audit fix --force` blindly.
 - The frontend repository currently has no meaningful automated component/browser test suite. Build success is not an end-to-end test.
 
 ### Integration and browser testing still outstanding
