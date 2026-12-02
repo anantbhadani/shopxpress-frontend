@@ -81,6 +81,8 @@ Checkout supports **Cash on Delivery only**. No card, UPI, OTP, or other online 
 
 ## Security and privacy
 
+A project-specific [privacy notice draft](./PRIVACY_POLICY_DRAFT.md) has been added. It is explicitly **not ready for publication**: the operator must fill in legal/contact details, hosting regions, retention periods, and deletion procedures, then obtain appropriate review. A working account/data deletion workflow is still outstanding.
+
 - Backend endpoints must authenticate Firebase ID tokens and authorize customer/admin operations server-side.
 - Do not use localStorage role flags as proof of identity or authorization.
 - Do not store payment-card numbers, CVVs, bank credentials, or OTPs.
