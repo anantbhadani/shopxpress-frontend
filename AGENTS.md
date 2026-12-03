@@ -15,7 +15,9 @@
 - Do not use force pushes or destructive Git operations without explicit approval.
 
 ## Current phase status
-- Phase 1: CRA-to-Vite migration — audit/reconnaissance in progress; implementation is not yet complete.
+- Phase 1: CRA-to-Vite migration — reconnaissance completed; implementation remains pending validation and lockfile regeneration.
+- CI push triggers now include `main` and `fix/main`; pull requests still target `main`.
+- The legacy `hardening/phase-1-security` branch still exists. PR #2 is closed and unmerged with its old branch as the head; do not reopen, retarget, or merge without user approval.
 - Current verified branch head at the start of this phase: `5c862dee9fc3bc2000ebaa34522081ebe7067113`.
 - Current app entry: `src/index.js`.
 - Current HTML template: `public/index.html` (CRA `%PUBLIC_URL%` placeholders remain).
@@ -35,7 +37,8 @@
 
 ## Phase log
 ### Phase 1 — CRA-to-Vite migration
-- Status: audit in progress; no migration changes committed yet.
+- Status: audit/reconnaissance completed; no CRA-to-Vite application migration changes committed yet.
+- A local npm execution environment is required to regenerate the lockfile and run clean-install/build checks; never fabricate the lockfile.
 - Confirmed CRA references: `package.json`, `public/index.html`, `src/firebase.js`, and multiple API/auth/dashboard components.
 - Remaining reconnaissance: complete source-wide search for CRA-only assumptions and review CI/build configuration.
 - Validation has not yet been run for a Vite implementation.
