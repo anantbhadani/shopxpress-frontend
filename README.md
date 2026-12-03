@@ -153,3 +153,20 @@ Vercel's Git integration is external to source code. To stop Vercel deployment a
 - Backend: [shopxpress-backend](https://github.com/anantbhadani/shopxpress-backend)
 - Frontend security PR: [#2](https://github.com/anantbhadani/shopxpress-frontend/pull/2)
 - Backend security PR: [#2](https://github.com/anantbhadani/shopxpress-backend/pull/2)
+
+
+## Maintenance status update — 3 December 2026
+
+The active fix branch remains `security/phase-4-payment-and-privacy`; PR #2 is open and unmerged. The CI push trigger has been restricted to `main` and this fix branch. The repository currently also has the legacy branch `hardening/phase-1-security`; it is an ancestor of the fix branch (zero unique commits), but it has not yet been deleted. The required two-branch state is therefore **not yet achieved**.
+
+### Remaining work (not represented as completed)
+
+- CRA-to-Vite migration and lockfile regeneration are not complete. The current application still uses React Scripts 5 and `REACT_APP_*` environment variables.
+- Frontend CI currently installs successfully and builds successfully, but the dependency audit fails with 34 advisories (9 low, 3 moderate, 21 high, 1 critical) in the last verified run. CodeQL workflow completed successfully; that does not assert zero alerts.
+- No meaningful automated frontend component or browser test suite is configured.
+- Backend product catalogue pagination is not implemented; the current controller loads the collection and filters/sorts in memory.
+- Live Firebase/Firestore/Storage integration, concurrent inventory/order tests, deployed Firebase rules verification, browser E2E and accessibility testing remain outstanding.
+- The privacy notice remains a draft and account/data deletion and retention implementation are outstanding.
+- The historical Firebase Admin credential issue remains unresolved by explicit scope; rotation and history cleanup are excluded from this repair.
+
+The backend CI run previously verified 27 passing Node tests and a clean production dependency audit. New CI runs triggered by the latest workflow edits must be checked before treating those checks as the current result. No merge or deployment is performed by this branch.
