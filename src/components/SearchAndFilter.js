@@ -1,279 +1,371 @@
 import React, { useState, useEffect } from "react";
-import {
-  Box,
-  TextField,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  Button,
-  Grid,
-  Paper,
-  Typography,
-  Slider,
-  Chip,
-  IconButton,
-} from "@mui/material";
-import { Search, Clear, FilterList } from "@mui/icons-material";
+import { Drawer, Slider } from "@mui/material";
+import { FiSearch, FiSliders, FiX } from "react-icons/fi";
 import axios from "axios";
+import { API_URL } from "../config/env";
 
-const SearchAndFilter = ({ onSearch, onFilterChange, onSortChange }) => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [category, setCategory] = useState("");
-  const [minPrice, setMinPrice] = useState(0);
-  const [maxPrice, setMaxPrice] = useState(10000);
-  const [sortBy, setSortBy] = useState("");
-  const [inStock, setInStock] = useState("");
+const DEFAULT_FILTERS = {
+  category: "",
+  minPrice: 0,
+  maxPrice: 10000,
+  inStock: "",
+};
+
+const SearchAndFilter = ({
+  searchQuery,
+  filters,
+  sortBy,
+  onSearch,
+  onFilterChange,
+  onSortChange,
+  onClearAll,
+  isDesktopSidebarOpen,
+  onToggleFilters,
+  mobileDrawerOpen,
+  onCloseMobileDrawer,
+  children,
+}) => {
+  const [draftQuery, setDraftQuery] = useState(searchQuery || "");
   const [categories, setCategories] = useState([]);
-  const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => {
+    setDraftQuery(searchQuery || "");
+  }, [searchQuery]);
+
+  useEffect(() => {
+    let active = true;
+    const fetchCategories = async () => {
+      try {
+        const response = await axios.get(`${API_URL}/products/categories`);
+        if (active) {
+          setCategories(Array.isArray(response.data?.categories) ? response.data.categories : []);
+        }
+      } catch (error) {
+        console.error("Error fetching categories:", error);
+      }
+    };
     fetchCategories();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const fetchCategories = async () => {
-    try {
-      const response = await axios.get(
-        `${(process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "")}/products/categories`
-      );
-      setCategories(response.data.categories || []);
-    } catch (error) {
-      console.error("Error fetching categories:", error);
-    }
-  };
-
-  const handleSearch = (e) => {
+  const handleSearchSubmit = (e) => {
     e.preventDefault();
-    onSearch(searchQuery);
+    onSearch(draftQuery.trim());
   };
 
-  const handleClearFilters = () => {
-    setSearchQuery("");
-    setCategory("");
-    setMinPrice(0);
-    setMaxPrice(10000);
-    setSortBy("");
-    setInStock("");
+  const handleClearSearch = () => {
+    setDraftQuery("");
     onSearch("");
-    onFilterChange({ category: "", minPrice: 0, maxPrice: 10000, inStock: "" });
-    onSortChange("");
   };
 
-  const handleFilterChange = () => {
-    onFilterChange({
-      category,
-      minPrice,
-      maxPrice,
-      inStock,
-    });
+  const handleCategorySelect = (cat) => {
+    onFilterChange({ ...filters, category: cat });
   };
-
-  useEffect(() => {
-    handleFilterChange();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, minPrice, maxPrice, inStock]);
-
-  useEffect(() => {
-    onSortChange(sortBy);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sortBy]);
 
   const activeFiltersCount = [
-    category,
-    minPrice > 0,
-    maxPrice < 10000,
-    inStock,
-    sortBy,
+    filters.category,
+    filters.minPrice > 0 || filters.maxPrice < 10000,
+    filters.inStock,
   ].filter(Boolean).length;
 
-  return (
-    <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
-      {/* Search Bar */}
-      <Box component="form" onSubmit={handleSearch} sx={{ mb: 2 }}>
-        <Grid container spacing={2} alignItems="center">
-          <Grid item xs={12} md={8}>
-            <TextField
-              fullWidth
-              placeholder="Search products by name or description..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              InputProps={{
-                startAdornment: <Search sx={{ mr: 1, color: "text.secondary" }} />,
-                endAdornment: searchQuery && (
-                  <IconButton
-                    size="small"
-                    onClick={() => {
-                      setSearchQuery("");
-                      onSearch("");
-                    }}
-                  >
-                    <Clear />
-                  </IconButton>
-                ),
-              }}
-            />
-          </Grid>
-          <Grid item xs={12} md={4}>
-            <Box display="flex" gap={1}>
-              <Button
-                type="submit"
-                variant="contained"
-                fullWidth
-                startIcon={<Search />}
-              >
-                Search
-              </Button>
-              <Button
-                variant="outlined"
-                onClick={() => setShowFilters(!showFilters)}
-                startIcon={<FilterList />}
-              >
-                Filters {activeFiltersCount > 0 && `(${activeFiltersCount})`}
-              </Button>
-            </Box>
-          </Grid>
-        </Grid>
-      </Box>
+  const hasAnyActiveControl = Boolean(searchQuery || activeFiltersCount > 0 || sortBy);
 
-      {/* Filters Panel */}
-      {showFilters && (
-        <Box
-          sx={{
-            borderTop: "1px solid #e0e0e0",
-            pt: 2,
-            mt: 2,
-          }}
+  const filterBody = (
+    <div className="shop-filter-controls">
+      <div className="shop-filter-group">
+        <label htmlFor="filter-category" className="shop-filter-group__title">
+          Category
+        </label>
+        <select
+          id="filter-category"
+          className="shop-filter-select"
+          value={filters.category}
+          onChange={(e) => handleCategorySelect(e.target.value)}
         >
-          <Grid container spacing={2}>
-            {/* Category Filter */}
-            <Grid item xs={12} sm={6} md={3}>
-              <FormControl fullWidth>
-                <InputLabel>Category</InputLabel>
-                <Select
-                  value={category}
-                  label="Category"
-                  onChange={(e) => setCategory(e.target.value)}
-                >
-                  <MenuItem value="">All Categories</MenuItem>
-                  {categories.map((cat) => (
-                    <MenuItem key={cat} value={cat}>
-                      {cat}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Grid>
+          <option value="">All Categories</option>
+          {categories.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
+      </div>
 
-            {/* Price Range */}
-            <Grid item xs={12} sm={6} md={4}>
-              <Typography gutterBottom>Price Range: ₹{minPrice} - ₹{maxPrice}</Typography>
-              <Slider
-                value={[minPrice, maxPrice]}
-                onChange={(e, newValue) => {
-                  setMinPrice(newValue[0]);
-                  setMaxPrice(newValue[1]);
-                }}
-                valueLabelDisplay="auto"
-                min={0}
-                max={10000}
-                step={100}
+      <div className="shop-filter-group">
+        <div className="shop-filter-group__title">
+          <span>Price Range</span>
+          <span className="shop-filter-group__value">
+            ₹{filters.minPrice} – ₹{filters.maxPrice}
+          </span>
+        </div>
+        <Slider
+          aria-label="Price range"
+          value={[filters.minPrice, filters.maxPrice]}
+          onChange={(_e, newValue) =>
+            onFilterChange({
+              ...filters,
+              minPrice: newValue[0],
+              maxPrice: newValue[1],
+            })
+          }
+          valueLabelDisplay="auto"
+          min={0}
+          max={10000}
+          step={100}
+          sx={{
+            color: "#ff633e",
+            "& .MuiSlider-thumb": {
+              backgroundColor: "#211d1b",
+              "&:hover, &.Mui-focusVisible": {
+                boxShadow: "0 0 0 8px rgba(255, 99, 62, 0.16)",
+              },
+            },
+          }}
+        />
+      </div>
+
+      <div className="shop-filter-group">
+        <div className="shop-filter-group__title">Availability</div>
+        <div className="shop-stock-options" role="group" aria-label="Availability filter">
+          {[
+            { value: "", label: "All" },
+            { value: "true", label: "In Stock" },
+            { value: "false", label: "Sold Out" },
+          ].map((option) => (
+            <button
+              key={option.label}
+              type="button"
+              className={`shop-stock-btn ${filters.inStock === option.value ? "is-active" : ""}`}
+              onClick={() => onFilterChange({ ...filters, inStock: option.value })}
+              aria-pressed={filters.inStock === option.value}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="shop-filter-reset-btn"
+        onClick={() => {
+          onClearAll();
+          if (onCloseMobileDrawer) onCloseMobileDrawer();
+        }}
+      >
+        Clear All Filters
+      </button>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="shop-discovery">
+        {/* Search, Sort & Filter Bar */}
+        <div className="shop-toolbar">
+          <form className="shop-search-form" onSubmit={handleSearchSubmit} role="search">
+            <div className="shop-search-input-wrap">
+              <FiSearch className="shop-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                className="shop-search-input"
+                placeholder="Search products by name or description..."
+                aria-label="Search products"
+                value={draftQuery}
+                onChange={(e) => setDraftQuery(e.target.value)}
               />
-            </Grid>
-
-            {/* In Stock Filter */}
-            <Grid item xs={12} sm={6} md={2}>
-              <FormControl fullWidth>
-                <InputLabel>Stock</InputLabel>
-                <Select
-                  value={inStock}
-                  label="Stock"
-                  onChange={(e) => setInStock(e.target.value)}
+              {draftQuery && (
+                <button
+                  type="button"
+                  className="shop-search-clear"
+                  onClick={handleClearSearch}
+                  aria-label="Clear search"
                 >
-                  <MenuItem value="">All</MenuItem>
-                  <MenuItem value="true">In Stock</MenuItem>
-                  <MenuItem value="false">Out of Stock</MenuItem>
-                </Select>
-              </FormControl>
-            </Grid>
+                  <FiX size={14} />
+                </button>
+              )}
+            </div>
+            <button type="submit" className="shop-search-submit">
+              Search
+            </button>
+          </form>
 
-            {/* Sort By */}
-            <Grid item xs={12} sm={6} md={3}>
-              <FormControl fullWidth>
-                <InputLabel>Sort By</InputLabel>
-                <Select
-                  value={sortBy}
-                  label="Sort By"
-                  onChange={(e) => setSortBy(e.target.value)}
-                >
-                  <MenuItem value="">Default</MenuItem>
-                  <MenuItem value="price_asc">Price: Low to High</MenuItem>
-                  <MenuItem value="price_desc">Price: High to Low</MenuItem>
-                  <MenuItem value="name_asc">Name: A to Z</MenuItem>
-                  <MenuItem value="name_desc">Name: Z to A</MenuItem>
-                  <MenuItem value="newest">Newest First</MenuItem>
-                  <MenuItem value="oldest">Oldest First</MenuItem>
-                  <MenuItem value="rating">Highest Rated</MenuItem>
-                </Select>
-              </FormControl>
-            </Grid>
-
-            {/* Clear Filters */}
-            <Grid item xs={12}>
-              <Button
-                variant="outlined"
-                color="secondary"
-                onClick={handleClearFilters}
-                startIcon={<Clear />}
+          <div className="shop-toolbar-controls">
+            <div className="shop-sort-wrap">
+              <label htmlFor="shop-sort-select" className="shop-sort-label">
+                Sort
+              </label>
+              <select
+                id="shop-sort-select"
+                className="shop-sort-select"
+                aria-label="Sort products"
+                value={sortBy}
+                onChange={(e) => onSortChange(e.target.value)}
               >
-                Clear All Filters
-              </Button>
-            </Grid>
-          </Grid>
+                <option value="">Featured</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="name_asc">Name: A to Z</option>
+                <option value="name_desc">Name: Z to A</option>
+                <option value="newest">Newest First</option>
+                <option value="rating">Highest Rated</option>
+              </select>
+            </div>
 
-          {/* Active Filters Chips */}
-          {activeFiltersCount > 0 && (
-            <Box sx={{ mt: 2, display: "flex", flexWrap: "wrap", gap: 1 }}>
-              <Typography variant="body2" sx={{ alignSelf: "center", mr: 1 }}>
-                Active Filters:
-              </Typography>
-              {category && (
-                <Chip
-                  label={`Category: ${category}`}
-                  onDelete={() => setCategory("")}
-                  size="small"
-                />
+            <button
+              type="button"
+              className={`shop-filter-toggle ${isDesktopSidebarOpen || mobileDrawerOpen ? "is-active" : ""}`}
+              onClick={onToggleFilters}
+              aria-expanded={isDesktopSidebarOpen || mobileDrawerOpen}
+            >
+              <FiSliders aria-hidden="true" />
+              <span>Filters</span>
+              {activeFiltersCount > 0 && (
+                <span className="shop-filter-badge">{activeFiltersCount}</span>
               )}
-              {(minPrice > 0 || maxPrice < 10000) && (
-                <Chip
-                  label={`Price: ₹${minPrice} - ₹${maxPrice}`}
-                  onDelete={() => {
-                    setMinPrice(0);
-                    setMaxPrice(10000);
-                  }}
-                  size="small"
-                />
-              )}
-              {inStock && (
-                <Chip
-                  label={inStock === "true" ? "In Stock" : "Out of Stock"}
-                  onDelete={() => setInStock("")}
-                  size="small"
-                />
-              )}
-              {sortBy && (
-                <Chip
-                  label={`Sort: ${sortBy.replace("_", " ")}`}
-                  onDelete={() => setSortBy("")}
-                  size="small"
-                />
-              )}
-            </Box>
-          )}
-        </Box>
-      )}
-    </Paper>
+            </button>
+          </div>
+        </div>
+
+        {/* Category Navigation Chips (only rendered when backend returns real categories) */}
+        {categories.length > 0 && (
+          <div className="shop-categories" role="navigation" aria-label="Product categories">
+            <button
+              type="button"
+              className={`shop-category-chip ${filters.category === "" ? "is-active" : ""}`}
+              onClick={() => handleCategorySelect("")}
+              aria-pressed={filters.category === ""}
+            >
+              All products
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`shop-category-chip ${filters.category === cat ? "is-active" : ""}`}
+                onClick={() => handleCategorySelect(cat)}
+                aria-pressed={filters.category === cat}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Active Filters Summary */}
+        {hasAnyActiveControl && (
+          <div className="shop-active-filters" aria-live="polite">
+            <span className="shop-active-filters__label">Active:</span>
+            {searchQuery && (
+              <button
+                type="button"
+                className="shop-active-pill"
+                onClick={handleClearSearch}
+                aria-label={`Remove search filter ${searchQuery}`}
+              >
+                Search: &ldquo;{searchQuery}&rdquo; <FiX size={12} />
+              </button>
+            )}
+            {filters.category && (
+              <button
+                type="button"
+                className="shop-active-pill"
+                onClick={() => handleCategorySelect("")}
+                aria-label={`Remove category filter ${filters.category}`}
+              >
+                {filters.category} <FiX size={12} />
+              </button>
+            )}
+            {(filters.minPrice > 0 || filters.maxPrice < 10000) && (
+              <button
+                type="button"
+                className="shop-active-pill"
+                onClick={() =>
+                  onFilterChange({
+                    ...filters,
+                    minPrice: DEFAULT_FILTERS.minPrice,
+                    maxPrice: DEFAULT_FILTERS.maxPrice,
+                  })
+                }
+                aria-label="Remove price filter"
+              >
+                ₹{filters.minPrice} – ₹{filters.maxPrice} <FiX size={12} />
+              </button>
+            )}
+            {filters.inStock && (
+              <button
+                type="button"
+                className="shop-active-pill"
+                onClick={() => onFilterChange({ ...filters, inStock: "" })}
+                aria-label="Remove availability filter"
+              >
+                {filters.inStock === "true" ? "In Stock" : "Sold Out"} <FiX size={12} />
+              </button>
+            )}
+            {sortBy && (
+              <button
+                type="button"
+                className="shop-active-pill"
+                onClick={() => onSortChange("")}
+                aria-label="Reset sorting"
+              >
+                Sort: {sortBy.replace("_", " ")} <FiX size={12} />
+              </button>
+            )}
+            <button type="button" className="shop-clear-link" onClick={onClearAll}>
+              Clear all
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Desktop Sidebar + Product Grid Workspace */}
+      <div className={`shop-workspace ${isDesktopSidebarOpen ? "has-sidebar" : ""}`}>
+        {isDesktopSidebarOpen && (
+          <aside className="shop-filter-panel" aria-label="Product filters">
+            <div className="shop-filter-panel__head">
+              <h2>Filters</h2>
+              <button
+                type="button"
+                className="shop-filter-close"
+                onClick={onToggleFilters}
+                aria-label="Hide filters"
+              >
+                <FiX size={16} />
+              </button>
+            </div>
+            {filterBody}
+          </aside>
+        )}
+        <div className="shop-results">{children}</div>
+      </div>
+
+      {/* Mobile Filter Drawer */}
+      <Drawer
+        anchor="right"
+        open={mobileDrawerOpen}
+        onClose={onCloseMobileDrawer}
+        PaperProps={{ sx: { backgroundColor: "#fffdfa" } }}
+      >
+        <div className="shop-drawer-content" role="dialog" aria-label="Filter products">
+          <div className="shop-filter-panel__head">
+            <h2>Filter products</h2>
+            <button
+              type="button"
+              className="shop-filter-close"
+              onClick={onCloseMobileDrawer}
+              aria-label="Close filters"
+            >
+              <FiX size={16} />
+            </button>
+          </div>
+          {filterBody}
+        </div>
+      </Drawer>
+    </>
   );
 };
 
 export default SearchAndFilter;
-

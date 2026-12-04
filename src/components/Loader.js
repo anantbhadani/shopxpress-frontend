@@ -8,11 +8,11 @@ const Loader = () => {
       flexDirection="column"
       justifyContent="center"
       alignItems="center"
-      minHeight="100vh"
-      bgcolor="#f5f5f5"
+      minHeight="65vh"
+      bgcolor="#fbf8f3"
     >
-      <CircularProgress size={60} thickness={4} />
-      <Typography variant="body1" style={{ marginTop: 20, color: "#666" }}>
+      <CircularProgress size={48} thickness={4} sx={{ color: "#ff633e" }} />
+      <Typography variant="body1" sx={{ marginTop: 2, color: "#6c635c", fontWeight: 600 }}>
         Loading...
       </Typography>
     </Box>

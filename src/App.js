@@ -3,7 +3,9 @@ import { BrowserRouter as Router, Link, useLocation } from "react-router-dom";
 import { FiArrowUpRight, FiMenu, FiShoppingBag, FiUser, FiX } from "react-icons/fi";
 import axios from "axios";
 import { onIdTokenChanged } from "firebase/auth";
-import { auth } from "./firebase";
+import { ToastContainer } from "react-toastify";
+import { auth, firebaseInitError } from "./firebase";
+import "react-toastify/dist/ReactToastify.css";
 import "./styles/app.css";
 import "./styles/pullToRefresh.css";
 import useStore from "./store/useStore";
@@ -26,14 +28,35 @@ const SiteHeader = ({ user, role, cartCount, onLogout }) => {
         <nav className={"site-nav" + (menuOpen ? " site-nav--open" : "")} aria-label="Main navigation">
           <Link to="/" className={location.pathname === "/" ? "is-active" : ""}>Home</Link>
           <Link to="/products" className={location.pathname === "/products" ? "is-active" : ""}>Shop all</Link>
-          {user && role !== "admin" && <Link to="/user-dashboard">My orders</Link>}
+          {user && role !== "admin" && (
+            <>
+              <Link to="/orders" className={location.pathname.startsWith("/orders") ? "is-active" : ""}>
+                My orders
+              </Link>
+              <Link to="/support" className={location.pathname === "/support" ? "is-active" : ""}>
+                Support
+              </Link>
+            </>
+          )}
           <div className="site-nav__actions">
             {user && role !== "admin" ? (
               <>
-                <Link to="/cart" className="header-cart" aria-label={"Shopping bag, " + cartCount + " items"}>
+                <Link
+                  to="/cart"
+                  className={"header-cart" + (location.pathname === "/cart" ? " is-active" : "")}
+                  aria-label={"Shopping bag, " + cartCount + " items"}
+                >
                   <FiShoppingBag /><span>Bag</span>{cartCount > 0 && <b>{cartCount}</b>}
                 </Link>
-                <Link to="/user-dashboard" className="header-account"><FiUser /> Account</Link>
+                <Link
+                  to="/user-dashboard"
+                  className={
+                    "header-account" +
+                    (location.pathname === "/user-dashboard" || location.pathname === "/account" ? " is-active" : "")
+                  }
+                >
+                  <FiUser /> Account
+                </Link>
                 <button className="header-login header-login--quiet" onClick={onLogout}>Sign out</button>
               </>
             ) : (
@@ -54,6 +77,11 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const cart = useStore((state) => state.cart);
   useEffect(() => {
+    if (!auth) {
+      setAuthLoading(false);
+      return undefined;
+    }
+
     const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         try {
@@ -77,13 +105,30 @@ function App() {
     return unsubscribe;
   }, []);
   const handleLogout = async () => {
+    if (!auth) return;
     try { await auth.signOut(); } catch (error) { console.error("Sign out failed:", error); }
   };
-  return (
-    <Router>
+  if (firebaseInitError) {
+    return (
       <div className="app-shell">
+        <main className="app-main" style={{ padding: "48px 24px", maxWidth: "680px", margin: "0 auto" }}>
+          <div role="alert" style={{ background: "#fff", border: "1px solid #f5c2c7", borderRadius: "16px", padding: "32px", boxShadow: "0 10px 30px rgba(0,0,0,0.06)" }}>
+            <h1 style={{ marginTop: 0, fontSize: "1.5rem" }}>ShopXpress configuration error</h1>
+            <p style={{ lineHeight: 1.6 }}>{firebaseInitError.message}</p>
+            <p style={{ marginBottom: 0, color: "#5f5751", fontSize: "0.95rem" }}>
+              See <code>.env.example</code> and <code>ENV_SETUP.md</code> for required <code>VITE_FIREBASE_*</code> and <code>VITE_API_URL</code> settings.
+            </p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+  return (
+    <Router basename={import.meta.env.BASE_URL}>
+      <div className="app-shell">
+        <ToastContainer position="top-right" autoClose={3500} />
         <SiteHeader user={user} role={role} cartCount={cart.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)} onLogout={handleLogout} />
-        <main className="app-main"><ErrorBoundary><AppRouter authLoading={authLoading} /></ErrorBoundary></main>
+        <main className="app-main"><ErrorBoundary><AppRouter authLoading={authLoading} user={user} role={role} /></ErrorBoundary></main>
         <footer className="site-footer">
           <div className="site-footer__inner">
             <Link to="/" className="site-footer__brand"><BrandLogo light /></Link>

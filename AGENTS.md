@@ -2,43 +2,41 @@
 
 ## Repository workflow
 - The active repair branch is `fix/main`. Make all repair commits to this branch unless the user explicitly changes the target.
-- Never commit to `main`, merge a pull request, or deploy without the user's explicit approval.
-- Preserve existing product behavior and the current visual direction. Avoid unrelated redesigns during technical remediation.
-- Inspect the current branch contents before editing; do not rely on old reports when the repository may have changed.
+- Never commit to `main`, merge a pull request, push to GitHub, or deploy without the user's explicit approval.
+- Preserve existing product behavior and visual direction. Avoid unrelated redesigns during technical remediation.
+- Inspect current repository files before editing; do not rely on old reports when the project may have changed.
 - After each phase, update this file and `README.md` with verified status, changed paths, test commands/results, and outstanding risks.
 - Do not report a test, build, audit, or browser check as passed unless it was actually run and its result inspected.
 
 ## Security and scope
-- Never commit local `.env` files, credentials, tokens, private keys, or customer data.
-- Keep public Firebase Web configuration distinct from backend service-account credentials.
-- Credential rotation and Git-history cleanup are explicitly out of scope unless the user later authorizes them. Continue to document the unresolved historical credential risk without attempting rotation.
-- Do not use force pushes or destructive Git operations without explicit approval.
+- Never commit `.env` files, credentials, tokens, private keys, or customer data, and never include `.env`, `node_modules/`, or `dist/` in source ZIP deliverables.
+- Keep public Firebase Web configuration distinct from backend service-account credentials. Remember that Firebase Web config is client-side config, not a substitute for Firebase Security Rules.
+- Never fabricate `package-lock.json`; always regenerate it with `npm`.
+- Credential rotation and Git-history cleanup are explicitly out of scope unless authorized. Continue to document the unresolved historical backend credential risk without attempting rotation.
 
-## Current phase status
-- Phase 1: CRA-to-Vite migration — reconnaissance completed; implementation remains pending validation and lockfile regeneration.
-- CI push triggers now include `main` and `fix/main`; pull requests still target `main`.
-- The legacy `hardening/phase-1-security` branch still exists. PR #2 is closed and unmerged with its old branch as the head; do not reopen, retarget, or merge without user approval.
-- Current verified branch head at the start of this phase: `5c862dee9fc3bc2000ebaa34522081ebe7067113`.
-- Current app entry: `src/index.js`.
-- Current HTML template: `public/index.html` (CRA `%PUBLIC_URL%` placeholders remain).
-- Current Firebase and API configuration use `process.env.REACT_APP_*`.
-- `package.json` still uses `react-scripts` for start/build/test and contains CRA-specific ESLint configuration. The lockfile is npm lockfile v3 and currently records the CRA dependency graph.
-- Do not claim Vite migration until the package manifest and lockfile agree, all CRA environment/HTML assumptions are migrated, and clean install, development server, production build, and relevant route/asset checks pass.
+## Vite architecture & conventions
+- **Build tool**: Vite `6.4.6` + `@vitejs/plugin-react` `4.7.0` (`vite.config.js`), configured with `base: "/shopxpress-frontend/"` and `build.outDir: "dist"`.
+- **Entry points**: Root `index.html` loads `/src/main.jsx`. A `jsxInJsFiles()` Vite plugin compiles JSX inside existing `.js` source files.
+- **GitHub Pages SPA routing**: `BrowserRouter` in `src/App.js` uses `basename={import.meta.env.BASE_URL}`. `public/404.html` encodes deep-linked paths into `?/...` and `index.html` restores them via `window.history.replaceState`.
+- **Environment variables**: All client environment variables use `import.meta.env.VITE_*` and are validated centrally in `src/config/env.js`:
+  - `VITE_API_URL`: defaults to `http://localhost:5000/api` only in Vite dev mode (`import.meta.env.DEV`), and `https://shopxpress-backend.onrender.com/api` in production builds (never `localhost` implicitly in production).
+  - Required Firebase Web App variables: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`.
+  - Optional Firebase variables: `VITE_FIREBASE_DATABASE_URL`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`.
+  - Missing Firebase config is captured in `src/firebase.js` (`firebaseInitError`) and displayed as an actionable setup error UI in `src/App.js`.
+- **Dependency remediation**: `package.json` includes `"overrides": { "@grpc/grpc-js": "~1.13.6" }` (resolved to `1.13.7`) to patch GHSA-m9gg-hp2v-232j and GHSA-f596-whhp-79r4 under `firebase@11.10.0` → `@firebase/firestore@4.8.0`.
+- **CI runtime**: `.github/workflows/ci.yml` uses Node.js 20 LTS (matching verified local Node `v20.12.2` and `engines.node >=20`), runs `npm ci`, `npm run lint`, `npm test -- --run`, `npm audit --omit=dev --audit-level=high`, and `npm run build` (without `if: always()`, so CI fails honestly on any failed check).
 
-## Phase 1 acceptance criteria
-1. Vite configuration and root `index.html` are correctly established.
-2. CRA-only scripts/configuration/dependencies are removed only after replacement tooling is configured.
-3. All frontend environment reads use the chosen Vite convention and are documented in `.env.example`.
-4. Firebase and API configuration fail clearly when required values are missing, without exposing secrets.
-5. npm lockfile is regenerated by npm; never hand-edit or fabricate it.
-6. `npm ci`, development startup, and production build pass on the target branch.
-7. Routes, public assets, and GitHub Pages base-path behavior are checked.
-8. `README.md`, this file, and CI workflows accurately describe the resulting toolchain.
+## Verified Phase 1 remediation results
+- **Status**: Phase 1 CRA-to-Vite remediation **COMPLETE** locally (not pushed to GitHub or deployed).
+- Validated from a clean environment (`.env`, `node_modules/`, `dist/` cleared before `npm ci`) on Node `v20.12.2` / npm `10.5.0`:
+  - `npm ci`: passed (508 packages).
+  - `npm run lint`: passed (`0 errors`, `4` pre-existing warnings in `ErrorBoundary.js` and `UserDashboard.js`).
+  - `npm test -- --run`: passed (`5` test files, `22/22` tests passed, `0` failed, `0` skipped).
+  - `npm run build`: passed in `30.70s` (`dist/` verified via `vite preview` at `http://localhost:4173/shopxpress-frontend/`).
+  - `npm audit --omit=dev --audit-level=high`: **passed** (`found 0 vulnerabilities`, exit `0`).
+  - `npm audit`: exit `1` with **3 dev-only vulnerabilities** under `vitest@3.2.7` (`@vitest/mocker` moderate, `tinypool` critical).
 
-## Phase log
-### Phase 1 — CRA-to-Vite migration
-- Status: audit/reconnaissance completed; no CRA-to-Vite application migration changes committed yet.
-- A local npm execution environment is required to regenerate the lockfile and run clean-install/build checks; never fabricate the lockfile.
-- Confirmed CRA references: `package.json`, `public/index.html`, `src/firebase.js`, and multiple API/auth/dashboard components.
-- Remaining reconnaissance: complete source-wide search for CRA-only assumptions and review CI/build configuration.
-- Validation has not yet been run for a Vite implementation.
+## Outstanding risks
+- Dev-only `vitest@3.2.7` audit findings remain until the project Node baseline upgrades to `>=22.12.0` for `vitest@5`.
+- Live browser E2E testing against a real Firebase project and running backend API has not been executed.
+- CI workflows have not run on GitHub yet (no push performed).

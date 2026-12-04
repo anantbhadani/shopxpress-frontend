@@ -8,6 +8,10 @@ const ProtectedAdminRoute = ({ children }) => {
   const [status, setStatus] = useState("checking");
 
   useEffect(() => {
+    if (!auth) {
+      setStatus("denied");
+      return undefined;
+    }
     const unsubscribe = onIdTokenChanged(auth, async (user) => {
       if (!user) {
         setStatus("denied");

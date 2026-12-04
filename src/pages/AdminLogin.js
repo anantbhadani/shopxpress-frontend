@@ -1,22 +1,14 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase";
-import {
-  TextField,
-  Button,
-  Typography,
-  Card,
-  CardContent,
-  CircularProgress,
-  Alert,
-} from "@mui/material";
-import { AdminPanelSettings } from "@mui/icons-material";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-
-const API_URL = (process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "");
+import { Alert, Button, CircularProgress, TextField } from "@mui/material";
+import { FiArrowLeft, FiArrowUpRight, FiShield } from "react-icons/fi";
+import { toast } from "react-toastify";
+import BrandLogo from "../components/BrandLogo";
+import { API_URL } from "../config/env";
+import "../styles/auth.css";
 
 const AdminLogin = () => {
   const [email, setEmail] = useState("");
@@ -32,24 +24,24 @@ const AdminLogin = () => {
     setError("");
 
     try {
-      // First authenticate with Firebase
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      if (!auth) {
+        throw new Error("Authentication service is not configured.");
+      }
+      const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
       const user = userCredential.user;
       const token = await user.getIdToken(true);
 
-      // Then verify with backend to get role
       const response = await axios.post(
         `${API_URL}/users/login`,
         {},
         {
           headers: {
             Authorization: `Bearer ${token}`,
-          }
+          },
         }
       );
 
       if (response.data.users.role === "admin") {
-        // Store admin info
         localStorage.setItem("isAuthenticated", "true");
         localStorage.setItem("userId", response.data.users.uid);
         localStorage.setItem("email", response.data.users.email);
@@ -61,15 +53,20 @@ const AdminLogin = () => {
           navigate("/admin-dashboard");
         }, 1000);
       } else {
-        // Sign out if not admin
         await auth.signOut();
         setError("Access denied. Admin credentials required.");
         toast.error("You do not have admin privileges.", { position: "top-right" });
       }
     } catch (error) {
       console.error("Admin login error:", error);
-      const errorMessage =
+      const code = error.code;
+      let errorMessage =
         error.response?.data?.message || error.message || "Invalid email or password.";
+      if (["auth/invalid-credential", "auth/user-not-found", "auth/wrong-password"].includes(code)) {
+        errorMessage = "Invalid admin email or password.";
+      } else if (code === "auth/too-many-requests") {
+        errorMessage = "Too many attempts. Please wait before trying again.";
+      }
       setError(errorMessage);
       toast.error(errorMessage, { position: "top-right" });
     } finally {
@@ -78,30 +75,37 @@ const AdminLogin = () => {
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        height: "100vh",
-        backgroundColor: "#f4f4f4",
-      }}
-    >
-      <ToastContainer />
-      <Card style={{ width: 400, padding: 30, textAlign: "center" }}>
-        <CardContent>
-          <AdminPanelSettings
-            style={{ fontSize: 60, color: "#1976d2", marginBottom: 20 }}
-          />
-          <Typography variant="h4" gutterBottom>
-            Admin Login
-          </Typography>
-          <Typography variant="body2" color="textSecondary" gutterBottom>
-            Enter your admin credentials to access the dashboard
-          </Typography>
+    <div className="auth-page">
+      <section className="auth-panel">
+        <aside className="auth-story">
+          <Link to="/">
+            <BrandLogo light />
+          </Link>
+          <div className="auth-story-copy">
+            <span>ADMINISTRATION</span>
+            <h1>
+              Storefront<br />
+              <em>control.</em>
+            </h1>
+            <p>
+              Manage products, stock availability, and customer orders using verified administrator claims.
+            </p>
+          </div>
+          <div className="auth-story-foot">VERIFIED ACCESS ONLY &nbsp; ✳</div>
+        </aside>
+
+        <div className="auth-form-wrap">
+          <Link to="/" className="auth-forgot">
+            <FiArrowLeft /> Back to storefront
+          </Link>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#ff633e", fontSize: 12, fontWeight: 800, marginBottom: 8 }}>
+            <FiShield aria-hidden="true" /> SHOPXPRESS ADMIN CONSOLE
+          </div>
+          <h2>Admin Login</h2>
+          <p>Enter your administrator credentials to access the dashboard.</p>
 
           {error && (
-            <Alert severity="error" style={{ marginTop: 20, marginBottom: 20 }}>
+            <Alert severity="error" sx={{ mb: 2, borderRadius: "12px" }}>
               {error}
             </Alert>
           )}
@@ -111,49 +115,46 @@ const AdminLogin = () => {
               fullWidth
               label="Admin Email"
               type="email"
-              margin="normal"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
               disabled={isLoading}
+              autoComplete="email"
             />
             <TextField
               fullWidth
               label="Password"
               type="password"
-              margin="normal"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
               disabled={isLoading}
+              autoComplete="current-password"
             />
             <Button
               type="submit"
               fullWidth
-              variant="contained"
               disabled={isLoading || !email || !password}
-              style={{ marginTop: 20, backgroundColor: "#1976d2" }}
+              className="auth-submit"
             >
               {isLoading ? (
-                <CircularProgress size={24} color="inherit" />
+                <CircularProgress size={22} color="inherit" />
               ) : (
-                "Login as Admin"
+                <>
+                  Login as Admin <FiArrowUpRight />
+                </>
               )}
             </Button>
           </form>
 
-          <Typography
-            variant="body2"
-            style={{ marginTop: 20, cursor: "pointer", color: "#1976d2" }}
-            onClick={() => navigate("/")}
-          >
+          <div className="auth-divider">CUSTOMER PORTAL</div>
+          <Link to="/login" className="auth-switch">
             Back to User Login
-          </Typography>
-        </CardContent>
-      </Card>
+          </Link>
+        </div>
+      </section>
     </div>
   );
 };
 
 export default AdminLogin;
-

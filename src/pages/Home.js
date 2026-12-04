@@ -1,12 +1,30 @@
-import React from "react";
+import React, { useContext } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { FiArrowUpRight, FiArrowRight, FiTruck, FiShield, FiHeart, FiZap, FiStar } from "react-icons/fi";
 import BrandLogo from "../components/BrandLogo";
+import { AuthContext } from "../context/AuthContext";
+import { auth } from "../firebase";
 
 const rise = { hidden: { opacity: 0, y: 24 }, visible: { opacity: 1, y: 0, transition: { duration: 0.65, ease: [0.22, 1, 0.36, 1] } } };
 
-const Home = () => (
+const Home = ({ user: propUser, role: propRole }) => {
+  const authCtx = useContext(AuthContext);
+  const activeUser = propUser ?? authCtx?.user ?? auth?.currentUser ?? null;
+  const activeRole = propRole ?? authCtx?.userRole ?? null;
+  const isSignedIn = Boolean(activeUser);
+  const secondaryTo = !isSignedIn
+    ? "/login"
+    : activeRole === "admin"
+      ? "/admin-dashboard"
+      : "/user-dashboard";
+  const secondaryLabel = !isSignedIn
+    ? "Sign in to your account"
+    : activeRole === "admin"
+      ? "Go to Admin Dashboard"
+      : "Go to your account";
+
+  return (
   <div className="storefront">
     <section className="hero-stage">
       <div className="hero-orb hero-orb--one" /><div className="hero-orb hero-orb--two" /><div className="hero-grid" />
@@ -17,7 +35,7 @@ const Home = () => (
           <p>Discover everyday favourites, little upgrades and feel-good finds — all in one place.</p>
           <div className="hero-actions">
             <Link to="/products" className="button-primary">Explore the store <FiArrowUpRight /></Link>
-            <Link to="/login" className="button-text">Sign in to your account <FiArrowRight /></Link>
+            <Link to={secondaryTo} className="button-text">{secondaryLabel} <FiArrowRight /></Link>
           </div>
           <div className="hero-proof"><div className="proof-avatars"><span>✦</span><span>♡</span><span>✳</span></div><div><strong>Your next favourite is here</strong><small>Thoughtful picks for everyday living</small></div></div>
         </motion.div>
@@ -48,5 +66,6 @@ const Home = () => (
     </section>
     <section className="closing-cta"><div><span className="eyebrow">READY WHEN YOU ARE</span><h2>Make today a<br /><em>good find.</em></h2></div><Link to="/products" className="button-light">Let’s go shopping <FiArrowUpRight /></Link><span className="cta-star">✳</span></section>
   </div>
-);
+  );
+};
 export default Home;

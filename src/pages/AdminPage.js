@@ -1,67 +1,152 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { getIdTokenResult, onAuthStateChanged, signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import {
-  Container,
-  Typography,
-  Button,
-  Grid,
-  Card,
-  CardMedia,
-  CardContent,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Box,
-  AppBar,
-  Toolbar,
   Alert,
+  Box,
+  Button,
+  Chip,
   CircularProgress,
-  Tabs,
-  Tab,
+  Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  FormControl,
+  Grid,
+  InputLabel,
+  MenuItem,
+  Paper,
+  Select,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Paper,
-  Chip,
-  Select,
-  MenuItem,
-  FormControl,
-  Divider,
+  TextField,
+  Typography,
 } from "@mui/material";
 import {
-  Add,
-  Edit,
-  Delete,
-  Logout,
-  AdminPanelSettings,
-  ShoppingBag,
-  Inventory,
-  CreditCard,
-  AccountBalanceWallet,
-  Money,
-} from "@mui/icons-material";
+  FiEdit2,
+  FiHeadphones,
+  FiLogOut,
+  FiPackage,
+  FiPlus,
+  FiPrinter,
+  FiRefreshCw,
+  FiShoppingBag,
+  FiTrash2,
+} from "react-icons/fi";
 import { toast } from "react-toastify";
 import axios from "axios";
+import BrandLogo from "../components/BrandLogo";
+import ShippingLabelDialog from "../components/ShippingLabelDialog";
+import SupportTicketTree from "../components/SupportTicketTree";
+import {
+  formatOrderStatusLabel,
+  formatRefundMethodLabel,
+  formatRefundStatusLabel,
+} from "../utils/orderStatus";
+import { formatAdminOrderDate } from "../utils/shippingLabel";
+import { subscribeSupportStream } from "../utils/supportStream";
 import { fetchProducts } from "../api/products";
+import { API_URL as API_BASE_URL } from "../config/env";
+import fallbackProductImage from "../assets/bg-home.jpeg";
+import "../styles/products.css";
 
-const API_BASE_URL = (process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "");
+const DEFAULT_PRODUCT_CATEGORIES = [
+  "Electronics",
+  "Fashion",
+  "Home & Living",
+  "Audio",
+  "Accessories",
+  "Beauty & Personal Care",
+  "Sports & Fitness",
+  "Books & Stationery",
+  "Grocery & Essentials",
+  "Other",
+];
+
+const ALLOWED_STATUS_TRANSITIONS = {
+  pending: ["processing", "cancelled"],
+  processing: ["shipped", "pending", "cancelled", "failed"],
+  shipped: ["delivered", "processing", "failed"],
+  delivered: ["shipped", "processing", "failed", "return_requested"],
+  return_requested: ["return_approved", "returned", "refunded", "return_rejected", "delivered"],
+  return_approved: ["returned", "refunded", "return_rejected", "delivered"],
+  returned: ["refunded", "return_approved", "return_requested", "delivered"],
+  refunded: ["returned"],
+  return_rejected: ["delivered"],
+  cancelled: [],
+  failed: ["pending", "processing", "shipped"],
+};
+
+const ORDER_STATUS_OPTIONS = [
+  { value: "pending", label: "Pending" },
+  { value: "processing", label: "Processing" },
+  { value: "shipped", label: "Shipped" },
+  { value: "delivered", label: "Delivered" },
+  { value: "return_requested", label: "Return Requested" },
+  { value: "return_approved", label: "Return Approved (Schedule Pickup)" },
+  { value: "returned", label: "Returned (Received & Restock)" },
+  { value: "refunded", label: "Refunded (Payout Completed)" },
+  { value: "return_rejected", label: "Return Declined" },
+  { value: "failed", label: "Failed / Undelivered" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+const getStatusColor = (status) => {
+  switch (status) {
+    case "pending":
+    case "return_requested":
+      return "warning";
+    case "processing":
+    case "return_approved":
+    case "returned":
+      return "info";
+    case "shipped":
+      return "primary";
+    case "delivered":
+    case "refunded":
+      return "success";
+    case "cancelled":
+    case "failed":
+    case "return_rejected":
+      return "error";
+    default:
+      return "default";
+  }
+};
+
+const getPaymentMethodLabel = (paymentMethod) => {
+  if (!paymentMethod) return "N/A";
+  const method = paymentMethod.toLowerCase();
+  if (["cash", "cash on delivery", "cod"].includes(method)) return "Cash on Delivery";
+  if (["card", "credit", "debit"].includes(method)) return "Credit/Debit Card";
+  if (method === "upi") return "UPI";
+  return paymentMethod.charAt(0).toUpperCase() + paymentMethod.slice(1);
+};
 
 const AdminPage = () => {
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState(DEFAULT_PRODUCT_CATEGORIES);
   const [orders, setOrders] = useState([]);
+  const [supportTickets, setSupportTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ticketsLoading, setTicketsLoading] = useState(false);
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [sendingReplyId, setSendingReplyId] = useState(null);
   const [tabValue, setTabValue] = useState(0);
   const [openDialog, setOpenDialog] = useState(false);
   const [openOrderDialog, setOpenOrderDialog] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [labelOrder, setLabelOrder] = useState(null);
+  const [refundReferenceDraft, setRefundReferenceDraft] = useState("");
+  const [updatingRefund, setUpdatingRefund] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [formData, setFormData] = useState({
     name: "",
@@ -75,7 +160,16 @@ const AdminPage = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (!auth) {
+      navigate("/admin-login", { replace: true });
+      return undefined;
+    }
+    let stopSupportStream = null;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (stopSupportStream) {
+        stopSupportStream();
+        stopSupportStream = null;
+      }
       if (!user) {
         localStorage.removeItem("authToken");
         localStorage.removeItem("userRole");
@@ -92,7 +186,12 @@ const AdminPage = () => {
           return;
         }
 
-        await Promise.all([loadProducts(), loadOrders()]);
+        await Promise.all([loadProducts(), loadOrders(), loadSupportTickets()]);
+        stopSupportStream = subscribeSupportStream({
+          apiUrl: API_BASE_URL,
+          getToken: () => user.getIdToken(),
+          onTickets: (liveTickets) => setSupportTickets(liveTickets),
+        });
       } catch (error) {
         console.error("Admin session verification failed:", error);
         await signOut(auth);
@@ -100,7 +199,10 @@ const AdminPage = () => {
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      if (stopSupportStream) stopSupportStream();
+    };
   }, [navigate]);
 
   const loadProducts = async () => {
@@ -108,6 +210,10 @@ const AdminPage = () => {
       setLoading(true);
       const data = await fetchProducts();
       setProducts(data);
+      const existingCategories = data
+        .map((item) => (typeof item.category === "string" ? item.category.trim() : ""))
+        .filter(Boolean);
+      setCategories(Array.from(new Set([...DEFAULT_PRODUCT_CATEGORIES, ...existingCategories])));
     } catch (error) {
       console.error("Error loading products:", error);
       toast.error("Failed to load products.");
@@ -119,19 +225,20 @@ const AdminPage = () => {
   const loadOrders = async () => {
     try {
       setOrdersLoading(true);
-      const user = auth.currentUser;
+      const user = auth?.currentUser;
       if (!user) return;
 
       const token = await user.getIdToken();
-      const response = await axios.get(
-        `${API_BASE_URL}/orders/admin/all`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      const response = await axios.get(`${API_BASE_URL}/orders/admin/all`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
       setOrders(response.data.orders || []);
+      setSelectedOrder((prev) => {
+        if (!prev) return null;
+        return (response.data.orders || []).find((o) => o.id === prev.id) || prev;
+      });
     } catch (error) {
       console.error("Error loading orders:", error);
       toast.error("Failed to load orders.");
@@ -140,9 +247,65 @@ const AdminPage = () => {
     }
   };
 
+  const loadSupportTickets = async () => {
+    try {
+      setTicketsLoading(true);
+      const user = auth?.currentUser;
+      if (!user) return;
+      const token = await user.getIdToken();
+      const response = await axios.get(`${API_BASE_URL}/support/admin/all`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setSupportTickets(Array.isArray(response.data?.tickets) ? response.data.tickets : []);
+    } catch {
+      setSupportTickets([]);
+    } finally {
+      setTicketsLoading(false);
+    }
+  };
+
+  const handleTicketStatusChange = async (ticketId, status) => {
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      await axios.put(
+        `${API_BASE_URL}/support/${ticketId}/status`,
+        { status },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      toast.success("Support status updated.");
+      loadSupportTickets();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to update ticket status.");
+    }
+  };
+
+  const handleSendTicketReply = async (ticketId) => {
+    const text = (replyDrafts[ticketId] || "").trim();
+    if (!text) return;
+    setSendingReplyId(ticketId);
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      await axios.post(
+        `${API_BASE_URL}/support/${ticketId}/reply`,
+        { text },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setReplyDrafts((prev) => ({ ...prev, [ticketId]: "" }));
+      toast.success("Reply sent to customer.");
+      loadSupportTickets();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to send reply.");
+      if (error.response?.status === 409) {
+        loadSupportTickets();
+      }
+    } finally {
+      setSendingReplyId(null);
+    }
+  };
+
   const handleStatusChange = async (orderId, newStatus) => {
     try {
-      const user = auth.currentUser;
+      const user = auth?.currentUser;
       if (!user) {
         toast.error("Please login again.");
         navigate("/admin-login");
@@ -164,61 +327,31 @@ const AdminPage = () => {
       loadOrders();
     } catch (error) {
       console.error("Error updating order status:", error);
-      toast.error("Failed to update order status.");
+      toast.error(error.response?.data?.message || "Failed to update order status.");
     }
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case "pending":
-        return "warning";
-      case "processing":
-        return "info";
-      case "shipped":
-        return "primary";
-      case "delivered":
-        return "success";
-      case "cancelled":
-      case "failed":
-        return "error";
-      default:
-        return "default";
-    }
-  };
-
-  const getPaymentMethodDisplay = (paymentMethod) => {
-    if (!paymentMethod) return "N/A";
-    
-    const method = paymentMethod.toLowerCase();
-    switch (method) {
-      case "cash":
-      case "cash on delivery":
-      case "cod":
-        return {
-          label: "Cash on Delivery",
-          icon: <Money style={{ fontSize: 16, marginRight: 4 }} />,
-          color: "default",
-        };
-      case "card":
-      case "credit":
-      case "debit":
-        return {
-          label: "Credit/Debit Card",
-          icon: <CreditCard style={{ fontSize: 16, marginRight: 4 }} />,
-          color: "primary",
-        };
-      case "upi":
-        return {
-          label: "UPI",
-          icon: <AccountBalanceWallet style={{ fontSize: 16, marginRight: 4 }} />,
-          color: "success",
-        };
-      default:
-        return {
-          label: paymentMethod.charAt(0).toUpperCase() + paymentMethod.slice(1),
-          icon: <CreditCard style={{ fontSize: 16, marginRight: 4 }} />,
-          color: "default",
-        };
+  const handleUpdateRefundStatus = async (orderId, refundStatus) => {
+    setUpdatingRefund(true);
+    try {
+      const user = auth?.currentUser;
+      if (!user) return;
+      const token = await user.getIdToken();
+      await axios.put(
+        `${API_BASE_URL}/orders/${orderId}/refund`,
+        {
+          refundStatus,
+          refundReference: refundReferenceDraft.trim(),
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      toast.success(`Refund marked as ${formatRefundStatusLabel(refundStatus)}.`);
+      setRefundReferenceDraft("");
+      await loadOrders();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to update refund status.");
+    } finally {
+      setUpdatingRefund(false);
     }
   };
 
@@ -228,9 +361,9 @@ const AdminPage = () => {
       setFormData({
         name: product.name || "",
         category: product.category || "",
-        price: product.price || "",
+        price: product.price ?? "",
         description: product.description || "",
-        quantity: product.quantity || "",
+        quantity: product.quantity ?? "",
         image: null,
       });
       setImagePreview(product.imageUrl || null);
@@ -265,7 +398,22 @@ const AdminPage = () => {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
+    if (name === "price" && value !== "") {
+      const parsed = Number(value);
+      if (Number.isNaN(parsed) || parsed < 0) return;
+    }
+    if (name === "quantity" && value !== "") {
+      const parsed = Number(value);
+      if (Number.isNaN(parsed) || parsed < 0) return;
+    }
     setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const preventNegativeNumericKeys = (allowDecimal) => (e) => {
+    const blocked = allowDecimal ? ["-", "+", "e", "E"] : ["-", "+", ".", "e", "E"];
+    if (blocked.includes(e.key)) {
+      e.preventDefault();
+    }
   };
 
   const handleImageChange = (e) => {
@@ -281,9 +429,18 @@ const AdminPage = () => {
   };
 
   const handleSubmit = async () => {
+    const parsedPrice = Number(formData.price);
+    const parsedQuantity = Number(formData.quantity);
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      toast.error("Price must be greater than 0.");
+      return;
+    }
+    if (!Number.isInteger(parsedQuantity) || parsedQuantity < 0) {
+      toast.error("Quantity must be 0 or a positive whole number.");
+      return;
+    }
     try {
-      // Get token from Firebase auth
-      const user = auth.currentUser;
+      const user = auth?.currentUser;
       if (!user) {
         toast.error("Please login again.");
         navigate("/admin-login");
@@ -300,7 +457,7 @@ const AdminPage = () => {
       if (formData.image) {
         formDataToSend.append("image", formData.image);
       }
-      
+
       const config = {
         headers: {
           "Content-Type": "multipart/form-data",
@@ -309,20 +466,10 @@ const AdminPage = () => {
       };
 
       if (editingProduct) {
-        // Update product
-        await axios.put(
-          `${API_BASE_URL}/products/update/${editingProduct.id}`,
-          formDataToSend,
-          config
-        );
+        await axios.put(`${API_BASE_URL}/products/update/${editingProduct.id}`, formDataToSend, config);
         toast.success("Product updated successfully!");
       } else {
-        // Add new product
-        await axios.post(
-          `${API_BASE_URL}/products/add`,
-          formDataToSend,
-          config
-        );
+        await axios.post(`${API_BASE_URL}/products/add`, formDataToSend, config);
         toast.success("Product added successfully!");
       }
 
@@ -330,9 +477,7 @@ const AdminPage = () => {
       loadProducts();
     } catch (error) {
       console.error("Error saving product:", error);
-      toast.error(
-        error.response?.data?.error || "Failed to save product."
-      );
+      toast.error(error.response?.data?.error || "Failed to save product.");
     }
   };
 
@@ -342,23 +487,19 @@ const AdminPage = () => {
     }
 
     try {
-      // Get token from Firebase auth
-      const user = auth.currentUser;
+      const user = auth?.currentUser;
       if (!user) {
         toast.error("Please login again.");
         navigate("/admin-login");
         return;
       }
       const token = await user.getIdToken();
-      
-      await axios.delete(
-        `${API_BASE_URL}/products/delete/${productId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+
+      await axios.delete(`${API_BASE_URL}/products/delete/${productId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
       toast.success("Product deleted successfully!");
       loadProducts();
     } catch (error) {
@@ -369,7 +510,7 @@ const AdminPage = () => {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      if (auth) await signOut(auth);
       localStorage.removeItem("authToken");
       localStorage.removeItem("userRole");
       localStorage.removeItem("isAuthenticated");
@@ -383,265 +524,340 @@ const AdminPage = () => {
 
   if (loading) {
     return (
-      <Box
-        display="flex"
-        justifyContent="center"
-        alignItems="center"
-        minHeight="100vh"
-      >
-        <CircularProgress />
-      </Box>
+      <div className="admin-shell" style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
+        <CircularProgress sx={{ color: "#ff633e" }} />
+      </div>
     );
   }
 
   return (
-    <>
-      <AppBar position="static" style={{ backgroundColor: "#1976d2" }}>
-        <Toolbar>
-          <AdminPanelSettings style={{ marginRight: 10 }} />
-          <Typography variant="h6" style={{ flexGrow: 1 }}>
-            Admin Dashboard
-          </Typography>
-          <Button color="inherit" onClick={handleLogout} startIcon={<Logout />}>
-            Logout
-          </Button>
-        </Toolbar>
-      </AppBar>
+    <div className="admin-shell">
+      <header className="admin-bar">
+        <div className="admin-bar__inner">
+          <div className="admin-bar__title">
+            <Link to="/">
+              <BrandLogo light />
+            </Link>
+            <span className="admin-bar__badge">Admin Dashboard</span>
+          </div>
+          <div className="admin-bar__actions">
+            <Link
+              to="/products"
+              className="sx-pill-btn sx-pill-btn--ghost"
+              style={{ color: "#fff", borderColor: "rgba(255,255,255,0.22)", padding: "8px 16px" }}
+            >
+              Storefront
+            </Link>
+            <button
+              type="button"
+              className="sx-pill-btn sx-pill-btn--accent"
+              style={{ padding: "8px 16px" }}
+              onClick={handleLogout}
+            >
+              <FiLogOut aria-hidden="true" /> Logout
+            </button>
+          </div>
+        </div>
+      </header>
 
-      <Container maxWidth="lg" style={{ marginTop: 30, marginBottom: 30 }}>
-        <Tabs
-          value={tabValue}
-          onChange={(e, newValue) => setTabValue(newValue)}
-          sx={{ mb: 3 }}
-        >
-          <Tab icon={<Inventory />} label="Products" />
-          <Tab icon={<ShoppingBag />} label="Orders" />
-        </Tabs>
+      <Container maxWidth="lg" sx={{ py: 4 }}>
+        <div className="sx-tabs" role="tablist" aria-label="Admin sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tabValue === 0}
+            className={`sx-tab ${tabValue === 0 ? "is-active" : ""}`}
+            onClick={() => setTabValue(0)}
+          >
+            <FiPackage style={{ marginRight: 6, verticalAlign: "-2px" }} aria-hidden="true" />
+            Products ({products.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tabValue === 1}
+            className={`sx-tab ${tabValue === 1 ? "is-active" : ""}`}
+            onClick={() => setTabValue(1)}
+          >
+            <FiShoppingBag style={{ marginRight: 6, verticalAlign: "-2px" }} aria-hidden="true" />
+            Orders ({orders.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tabValue === 2}
+            className={`sx-tab ${tabValue === 2 ? "is-active" : ""}`}
+            onClick={() => setTabValue(2)}
+          >
+            <FiHeadphones style={{ marginRight: 6, verticalAlign: "-2px" }} aria-hidden="true" />
+            Customer Service ({supportTickets.length})
+          </button>
+        </div>
 
         {/* Products Tab */}
         {tabValue === 0 && (
           <>
-            <Box
-              display="flex"
-              justifyContent="space-between"
-              alignItems="center"
-              marginBottom={3}
-            >
-              <Typography variant="h4">Product Management</Typography>
-              <Button
-                variant="contained"
-                color="primary"
-                startIcon={<Add />}
+            <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2} mb={3}>
+              <Typography variant="h4" sx={{ fontFamily: "'Manrope', sans-serif", fontWeight: 800 }}>
+                Product Management
+              </Typography>
+              <button
+                type="button"
+                className="sx-pill-btn sx-pill-btn--accent"
                 onClick={() => handleOpenDialog()}
               >
-                Add Product
-              </Button>
+                <FiPlus aria-hidden="true" /> Add Product
+              </button>
             </Box>
 
-        {products.length === 0 ? (
-          <Alert severity="info">No products found. Add your first product!</Alert>
-        ) : (
-          <Grid container spacing={3}>
-            {products.map((product) => (
-              <Grid item xs={12} sm={6} md={4} key={product.id}>
-                <Card>
-                  <CardMedia
-                    component="img"
-                    height="200"
-                    image={product.imageUrl || "../assets/bg-home.jpeg"}
-                    alt={product.name}
-                    style={{ objectFit: "contain", padding: 10 }}
-                  />
-                  <CardContent>
-                    <Typography variant="h6" gutterBottom>
-                      {product.name}
-                    </Typography>
-                    {product.category && (
-                      <Chip label={product.category} size="small" sx={{ mb: 1 }} />
-                    )}
-                    <Typography variant="body2" color="textSecondary" gutterBottom>
-                      {product.description}
-                    </Typography>
-                    <Typography variant="h6" color="primary">
-                      ₹{product.price}
-                    </Typography>
-                    <Typography variant="body2">
-                      Stock: {product.quantity}
-                    </Typography>
-                    <Box marginTop={2} display="flex" gap={1}>
-                      <Button
-                        variant="outlined"
-                        color="primary"
-                        size="small"
-                        startIcon={<Edit />}
-                        onClick={() => handleOpenDialog(product)}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        variant="outlined"
-                        color="error"
-                        size="small"
-                        startIcon={<Delete />}
-                        onClick={() => handleDelete(product.id)}
-                      >
-                        Delete
-                      </Button>
-                    </Box>
-                  </CardContent>
-                </Card>
-              </Grid>
-            ))}
-          </Grid>
-        )}
+            {products.length === 0 ? (
+              <Alert severity="info" sx={{ borderRadius: "14px" }}>
+                No products found. Add your first product!
+              </Alert>
+            ) : (
+              <div className="shop-grid">
+                {products.map((product) => (
+                  <article className="product-card" key={product.id}>
+                    <div className="product-card__media">
+                      <img
+                        src={product.imageUrl || fallbackProductImage}
+                        alt={product.name}
+                        className="product-card__img"
+                      />
+                    </div>
+                    <div className="product-card__body">
+                      {product.category && (
+                        <div className="product-card__meta">
+                          <span className="product-card__category">{product.category}</span>
+                        </div>
+                      )}
+                      <h2 className="product-card__title">{product.name}</h2>
+                      <p className="product-card__desc">{product.description}</p>
+                      <div className="product-card__footer">
+                        <div className="product-card__price-row">
+                          <span className="product-card__price">₹{product.price}</span>
+                          <span className="product-card__stock product-card__stock--in">
+                            Stock: {product.quantity}
+                          </span>
+                        </div>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <button
+                            type="button"
+                            className="sx-pill-btn sx-pill-btn--ghost"
+                            style={{ flex: 1, padding: "8px 12px", fontSize: 12 }}
+                            onClick={() => handleOpenDialog(product)}
+                          >
+                            <FiEdit2 size={13} aria-hidden="true" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="sx-pill-btn sx-pill-btn--danger"
+                            style={{ flex: 1, padding: "8px 12px", fontSize: 12 }}
+                            onClick={() => handleDelete(product.id)}
+                          >
+                            <FiTrash2 size={13} aria-hidden="true" /> Delete
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
 
-        {/* Add/Edit Product Dialog */}
-        <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="md" fullWidth>
-          <DialogTitle>
-            {editingProduct ? "Edit Product" : "Add New Product"}
-          </DialogTitle>
-          <DialogContent>
-            <Box component="form" sx={{ mt: 2 }}>
-              <TextField
-                fullWidth
-                label="Product Name"
-                name="name"
-                value={formData.name}
-                onChange={handleInputChange}
-                margin="normal"
-                required
-              />
-              <TextField
-                fullWidth
-                label="Category"
-                name="category"
-                value={formData.category}
-                onChange={handleInputChange}
-                margin="normal"
-                required
-              />
-              <TextField
-                fullWidth
-                label="Price"
-                name="price"
-                type="number"
-                value={formData.price}
-                onChange={handleInputChange}
-                margin="normal"
-                required
-              />
-              <TextField
-                fullWidth
-                label="Description"
-                name="description"
-                multiline
-                rows={3}
-                value={formData.description}
-                onChange={handleInputChange}
-                margin="normal"
-                required
-              />
-              <TextField
-                fullWidth
-                label="Quantity"
-                name="quantity"
-                type="number"
-                value={formData.quantity}
-                onChange={handleInputChange}
-                margin="normal"
-                required
-              />
-              <Box marginTop={2}>
-                <input
-                  accept="image/png,image/jpeg"
-                  style={{ display: "none" }}
-                  id="image-upload"
-                  type="file"
-                  onChange={handleImageChange}
-                />
-                <label htmlFor="image-upload">
-                  <Button variant="outlined" component="span" fullWidth>
-                    {editingProduct && !formData.image
-                      ? "Change Image"
-                      : "Upload Image"}
-                  </Button>
-                </label>
-                {imagePreview && (
-                  <Box marginTop={2}>
-                    <img
-                      src={imagePreview}
-                      alt="Preview"
-                      style={{
-                        maxWidth: "100%",
-                        maxHeight: 200,
-                        objectFit: "contain",
-                      }}
-                    />
-                  </Box>
-                )}
-              </Box>
-            </Box>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={handleCloseDialog}>Cancel</Button>
-            <Button
-              onClick={handleSubmit}
-              variant="contained"
-              color="primary"
-              disabled={
-                !formData.name ||
-                !formData.category ||
-                !formData.price ||
-                !formData.description ||
-                !formData.quantity ||
-                (!formData.image && !editingProduct)
-              }
+            {/* Add/Edit Product Dialog */}
+            <Dialog
+              open={openDialog}
+              onClose={handleCloseDialog}
+              maxWidth="md"
+              fullWidth
+              PaperProps={{ className: "sx-dialog-paper" }}
             >
-              {editingProduct ? "Update" : "Add"}
-            </Button>
-          </DialogActions>
-        </Dialog>
+              <DialogTitle sx={{ fontFamily: "'Manrope', sans-serif", fontWeight: 800 }}>
+                {editingProduct ? "Edit Product" : "Add New Product"}
+              </DialogTitle>
+              <DialogContent>
+                <Box component="form" sx={{ mt: 1 }}>
+                  <TextField
+                    fullWidth
+                    label="Product Name"
+                    name="name"
+                    value={formData.name}
+                    onChange={handleInputChange}
+                    margin="normal"
+                    required
+                  />
+                  <FormControl fullWidth margin="normal" required>
+                    <InputLabel id="admin-product-category-label" htmlFor="admin-product-category-input">
+                      Category
+                    </InputLabel>
+                    <Select
+                      labelId="admin-product-category-label"
+                      id="admin-product-category"
+                      name="category"
+                      label="Category"
+                      value={formData.category}
+                      onChange={handleInputChange}
+                      inputProps={{ id: "admin-product-category-input" }}
+                    >
+                      {categories.map((cat) => (
+                        <MenuItem key={cat} value={cat}>
+                          {cat}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <TextField
+                    fullWidth
+                    label="Price"
+                    name="price"
+                    type="number"
+                    value={formData.price}
+                    onChange={handleInputChange}
+                    onKeyDown={preventNegativeNumericKeys(true)}
+                    inputProps={{ min: 0.01, step: "any" }}
+                    error={formData.price !== "" && Number(formData.price) <= 0}
+                    helperText={
+                      formData.price !== "" && Number(formData.price) <= 0
+                        ? "Price must be greater than 0"
+                        : ""
+                    }
+                    margin="normal"
+                    required
+                  />
+                  <TextField
+                    fullWidth
+                    label="Description"
+                    name="description"
+                    multiline
+                    rows={3}
+                    value={formData.description}
+                    onChange={handleInputChange}
+                    margin="normal"
+                    required
+                  />
+                  <TextField
+                    fullWidth
+                    label="Quantity"
+                    name="quantity"
+                    type="number"
+                    value={formData.quantity}
+                    onChange={handleInputChange}
+                    onKeyDown={preventNegativeNumericKeys(false)}
+                    inputProps={{ min: 0, step: 1 }}
+                    error={
+                      formData.quantity !== "" &&
+                      (!Number.isInteger(Number(formData.quantity)) || Number(formData.quantity) < 0)
+                    }
+                    helperText={
+                      formData.quantity !== "" &&
+                      (!Number.isInteger(Number(formData.quantity)) || Number(formData.quantity) < 0)
+                        ? "Quantity must be 0 or a positive whole number"
+                        : ""
+                    }
+                    margin="normal"
+                    required
+                  />
+                  <Box marginTop={2}>
+                    <input
+                      accept="image/png,image/jpeg"
+                      style={{ display: "none" }}
+                      id="image-upload"
+                      type="file"
+                      onChange={handleImageChange}
+                    />
+                    <label htmlFor="image-upload">
+                      <Button
+                        variant="outlined"
+                        component="span"
+                        fullWidth
+                        sx={{ borderRadius: "99px", textTransform: "none", fontWeight: 700, color: "#211d1b" }}
+                      >
+                        {editingProduct && !formData.image ? "Change Image" : "Upload Image"}
+                      </Button>
+                    </label>
+                    {imagePreview && (
+                      <Box marginTop={2}>
+                        <img
+                          src={imagePreview}
+                          alt="Preview"
+                          style={{
+                            maxWidth: "100%",
+                            maxHeight: 200,
+                            objectFit: "contain",
+                          }}
+                        />
+                      </Box>
+                    )}
+                  </Box>
+                </Box>
+              </DialogContent>
+              <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+                <button type="button" className="sx-pill-btn sx-pill-btn--ghost" onClick={handleCloseDialog}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="sx-pill-btn sx-pill-btn--accent"
+                  onClick={handleSubmit}
+                  disabled={
+                    !formData.name.trim() ||
+                    !formData.category ||
+                    formData.price === "" ||
+                    Number(formData.price) <= 0 ||
+                    !formData.description.trim() ||
+                    formData.quantity === "" ||
+                    Number(formData.quantity) < 0 ||
+                    !Number.isInteger(Number(formData.quantity)) ||
+                    (!formData.image && !editingProduct)
+                  }
+                >
+                  {editingProduct ? "Update" : "Add"}
+                </button>
+              </DialogActions>
+            </Dialog>
           </>
         )}
 
         {/* Orders Tab */}
         {tabValue === 1 && (
           <>
-            <Box
-              display="flex"
-              justifyContent="space-between"
-              alignItems="center"
-              marginBottom={3}
-            >
-              <Typography variant="h4">Order Management</Typography>
-              <Button
-                variant="outlined"
+            <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2} mb={3}>
+              <Typography variant="h4" sx={{ fontFamily: "'Manrope', sans-serif", fontWeight: 800 }}>
+                Order Management
+              </Typography>
+              <button
+                type="button"
+                className="sx-pill-btn sx-pill-btn--ghost"
                 onClick={loadOrders}
                 disabled={ordersLoading}
               >
-                Refresh
-              </Button>
+                <FiRefreshCw aria-hidden="true" /> Refresh
+              </button>
             </Box>
 
             {ordersLoading ? (
               <Box display="flex" justifyContent="center" py={4}>
-                <CircularProgress />
+                <CircularProgress sx={{ color: "#ff633e" }} />
               </Box>
             ) : orders.length === 0 ? (
-              <Alert severity="info">No orders found.</Alert>
+              <Alert severity="info" sx={{ borderRadius: "14px" }}>
+                No orders found.
+              </Alert>
             ) : (
-              <TableContainer component={Paper} variant="outlined">
+              <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: "18px", bgcolor: "#fffdfa" }}>
                 <Table>
                   <TableHead>
-                    <TableRow>
-                      <TableCell>Order ID</TableCell>
-                      <TableCell>Customer</TableCell>
-                      <TableCell>Date</TableCell>
-                      <TableCell>Items</TableCell>
-                      <TableCell>Total</TableCell>
-                      <TableCell>Payment Method</TableCell>
-                      <TableCell>Status</TableCell>
-                      <TableCell>Update Status</TableCell>
+                    <TableRow sx={{ bgcolor: "#f7f2ea" }}>
+                      <TableCell sx={{ fontWeight: 800 }}>Order ID</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Customer</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Date</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Items</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Total</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Payment Method</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Status</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Update Status</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Label</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -650,70 +866,128 @@ const AdminPage = () => {
                         <TableCell>
                           <Button
                             size="small"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.currentTarget.blur();
                               setSelectedOrder(order);
                               setOpenOrderDialog(true);
                             }}
-                            style={{ textTransform: "none" }}
+                            sx={{ textTransform: "none", fontWeight: 800, color: "#e84b2b" }}
                           >
                             #{order.orderId || order.id.slice(0, 8)}
                           </Button>
                         </TableCell>
                         <TableCell>{order.shippingAddress?.fullName || "N/A"}</TableCell>
-                        <TableCell>
-                          {order.createdAt?.toDate
-                            ? new Date(order.createdAt.toDate()).toLocaleDateString()
-                            : new Date(order.createdAt).toLocaleDateString()}
-                        </TableCell>
+                        <TableCell>{formatAdminOrderDate(order.createdAt)}</TableCell>
                         <TableCell>{order.items?.length || 0} items</TableCell>
-                        <TableCell>₹{order.total?.toFixed(2) || "0.00"}</TableCell>
+                        <TableCell>₹{Number(order.total || 0).toFixed(2)}</TableCell>
                         <TableCell>
-                          {(() => {
-                            const paymentInfo = getPaymentMethodDisplay(order.paymentMethod);
-                            return (
-                              <Chip
-                                icon={paymentInfo.icon}
-                                label={paymentInfo.label}
-                                color={paymentInfo.color}
-                                size="small"
-                                variant="outlined"
-                              />
-                            );
-                          })()}
+                          <Chip label={getPaymentMethodLabel(order.paymentMethod)} size="small" variant="outlined" />
                         </TableCell>
                         <TableCell>
                           <Chip
-                            label={order.status?.toUpperCase()}
+                            label={formatOrderStatusLabel(order.status).toUpperCase()}
                             color={getStatusColor(order.status)}
                             size="small"
                           />
                         </TableCell>
                         <TableCell>
-                          <FormControl size="small" style={{ minWidth: 150 }}>
-                            <Select
-                              value={order.status || "pending"}
-                              onChange={(e) =>
-                                handleStatusChange(order.id, e.target.value)
-                              }
-                              disabled={order.status === "cancelled"}
-                            >
-                              <MenuItem value="pending">Pending</MenuItem>
-                              <MenuItem value="processing">Processing</MenuItem>
-                              <MenuItem value="shipped">Shipped</MenuItem>
-                              <MenuItem value="delivered">Delivered</MenuItem>
-                              {order.status === "cancelled" && (
-                                <MenuItem value="cancelled" disabled>
-                                  Cancelled
-                                </MenuItem>
-                              )}
-                            </Select>
-                          </FormControl>
+                          {(() => {
+                            const currentStatus = order.status || "pending";
+                            const allowedNext = ALLOWED_STATUS_TRANSITIONS[currentStatus] || [];
+                            return (
+                              <FormControl size="small" style={{ minWidth: 185 }}>
+                                <Select
+                                  value={currentStatus}
+                                  SelectDisplayProps={{
+                                    "aria-label": `Order status for ${order.orderId || order.id}`,
+                                  }}
+                                  onChange={(e) => {
+                                    const nextStatus = e.target.value;
+                                    if (nextStatus === currentStatus) return;
+                                    handleStatusChange(order.id, nextStatus);
+                                  }}
+                                  disabled={allowedNext.length === 0}
+                                >
+                                  {ORDER_STATUS_OPTIONS.filter((opt) => {
+                                    if (opt.value === currentStatus || allowedNext.includes(opt.value)) return true;
+                                    return ["pending", "processing", "shipped", "delivered"].includes(opt.value);
+                                  }).map((opt) => (
+                                    <MenuItem
+                                      key={opt.value}
+                                      value={opt.value}
+                                      disabled={opt.value !== currentStatus && !allowedNext.includes(opt.value)}
+                                    >
+                                      {opt.label}
+                                    </MenuItem>
+                                  ))}
+                                </Select>
+                              </FormControl>
+                            );
+                          })()}
+                        </TableCell>
+                        <TableCell>
+                          <button
+                            type="button"
+                            className="sx-pill-btn sx-pill-btn--ghost"
+                            style={{ padding: "6px 12px", fontSize: 12, whiteSpace: "nowrap" }}
+                            onClick={(e) => {
+                              e.currentTarget.blur();
+                              setLabelOrder(order);
+                            }}
+                          >
+                            <FiPrinter size={13} aria-hidden="true" /> Print Label
+                          </button>
                         </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </TableContainer>
+            )}
+          </>
+        )}
+
+        {/* Customer Service Tab */}
+        {tabValue === 2 && (
+          <>
+            <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2} mb={3}>
+              <Typography variant="h4" sx={{ fontFamily: "'Manrope', sans-serif", fontWeight: 800 }}>
+                Customer Service Inbox
+              </Typography>
+              <button
+                type="button"
+                className="sx-pill-btn sx-pill-btn--ghost"
+                onClick={loadSupportTickets}
+                disabled={ticketsLoading}
+              >
+                <FiRefreshCw aria-hidden="true" /> Refresh
+              </button>
+            </Box>
+
+            {ticketsLoading ? (
+              <Box display="flex" justifyContent="center" py={4}>
+                <CircularProgress sx={{ color: "#ff633e" }} />
+              </Box>
+            ) : supportTickets.length === 0 ? (
+              <Alert severity="info" sx={{ borderRadius: "14px" }}>
+                No customer service inquiries yet.
+              </Alert>
+            ) : (
+              <SupportTicketTree
+                tickets={supportTickets}
+                mode="admin"
+                replyDrafts={replyDrafts}
+                onReplyDraftChange={(ticketId, val) =>
+                  setReplyDrafts((prev) => ({ ...prev, [ticketId]: val }))
+                }
+                sendingReplyId={sendingReplyId}
+                onSendReply={handleSendTicketReply}
+                orders={orders}
+                orderStatusOptions={ORDER_STATUS_OPTIONS}
+                allowedOrderTransitions={ALLOWED_STATUS_TRANSITIONS}
+                onOrderStatusChange={handleStatusChange}
+                onTicketStatusChange={handleTicketStatusChange}
+              />
             )}
           </>
         )}
@@ -727,8 +1001,11 @@ const AdminPage = () => {
           }}
           maxWidth="md"
           fullWidth
+          PaperProps={{ className: "sx-dialog-paper" }}
         >
-          <DialogTitle>Order Details</DialogTitle>
+          <DialogTitle sx={{ fontFamily: "'Manrope', sans-serif", fontWeight: 800 }}>
+            Order Details
+          </DialogTitle>
           <DialogContent>
             {selectedOrder && (
               <Box>
@@ -746,9 +1023,7 @@ const AdminPage = () => {
                       Order Date
                     </Typography>
                     <Typography variant="body1" gutterBottom>
-                      {selectedOrder.createdAt?.toDate
-                        ? new Date(selectedOrder.createdAt.toDate()).toLocaleString()
-                        : new Date(selectedOrder.createdAt).toLocaleString()}
+                      {formatAdminOrderDate(selectedOrder.createdAt, true)}
                     </Typography>
                   </Grid>
                   <Grid item xs={12} sm={6}>
@@ -773,7 +1048,7 @@ const AdminPage = () => {
                     </Typography>
                     <Typography variant="body1" gutterBottom>
                       {selectedOrder.shippingAddress
-                        ? `${selectedOrder.shippingAddress.address}, ${selectedOrder.shippingAddress.city}, ${selectedOrder.shippingAddress.state} - ${selectedOrder.shippingAddress.zipCode}`
+                        ? `${selectedOrder.shippingAddress.address}, ${selectedOrder.shippingAddress.city}, ${selectedOrder.shippingAddress.state} - ${selectedOrder.shippingAddress.zipCode}${selectedOrder.shippingAddress.country ? `, ${selectedOrder.shippingAddress.country}` : ""}`
                         : "N/A"}
                     </Typography>
                   </Grid>
@@ -785,18 +1060,11 @@ const AdminPage = () => {
                       Payment Method
                     </Typography>
                     <Box mt={1}>
-                      {(() => {
-                        const paymentInfo = getPaymentMethodDisplay(selectedOrder.paymentMethod);
-                        return (
-                          <Chip
-                            icon={paymentInfo.icon}
-                            label={paymentInfo.label}
-                            color={paymentInfo.color}
-                            size="medium"
-                            variant="outlined"
-                          />
-                        );
-                      })()}
+                      <Chip
+                        label={getPaymentMethodLabel(selectedOrder.paymentMethod)}
+                        size="medium"
+                        variant="outlined"
+                      />
                     </Box>
                   </Grid>
                   <Grid item xs={12} sm={6}>
@@ -856,7 +1124,7 @@ const AdminPage = () => {
                     <Typography variant="body1">₹{selectedOrder.shipping?.toFixed(2)}</Typography>
                   </Grid>
                   <Grid item xs={12} sm={6}>
-                    <Typography variant="h6" color="primary">
+                    <Typography variant="h6" sx={{ color: "#211d1b", fontWeight: 800 }}>
                       Total: ₹{selectedOrder.total?.toFixed(2)}
                     </Typography>
                   </Grid>
@@ -866,29 +1134,124 @@ const AdminPage = () => {
                     </Typography>
                     <Box mt={1}>
                       <Chip
-                        label={selectedOrder.status?.toUpperCase()}
+                        label={formatOrderStatusLabel(selectedOrder.status).toUpperCase()}
                         color={getStatusColor(selectedOrder.status)}
                         size="medium"
                       />
                     </Box>
                   </Grid>
+                  {selectedOrder.returnRequest && (
+                    <Grid item xs={12}>
+                      <Alert severity="warning" sx={{ borderRadius: "12px" }}>
+                        <Box>
+                          <strong>
+                            Return Request
+                            {selectedOrder.returnRequest.returnCode
+                              ? ` (${selectedOrder.returnRequest.returnCode})`
+                              : ""}
+                            :
+                          </strong>{" "}
+                          {selectedOrder.returnRequest.reason} (
+                          {selectedOrder.returnRequest.preferredResolution || "refund"})
+                          {selectedOrder.returnRequest.comments
+                            ? ` — ${selectedOrder.returnRequest.comments}`
+                            : ""}
+                        </Box>
+                        {selectedOrder.returnRequest.preferredResolution !== "replacement" && (
+                          <Box mt={1} sx={{ fontSize: 13 }}>
+                            <strong>Refund:</strong> ₹
+                            {Number(
+                              selectedOrder.returnRequest.refundAmount ?? selectedOrder.total ?? 0
+                            ).toFixed(2)}{" "}
+                            via{" "}
+                            {formatRefundMethodLabel(selectedOrder.returnRequest.refundMethod)}
+                            {selectedOrder.returnRequest.refundDestination
+                              ? ` (${selectedOrder.returnRequest.refundDestination})`
+                              : ""}{" "}
+                            · <strong>Status:</strong>{" "}
+                            {formatRefundStatusLabel(selectedOrder.returnRequest.refundStatus)}
+                            {selectedOrder.returnRequest.refundReference
+                              ? ` · Ref: ${selectedOrder.returnRequest.refundReference}`
+                              : ""}
+                          </Box>
+                        )}
+                        {selectedOrder.returnRequest.preferredResolution !== "replacement" &&
+                          ["return_requested", "return_approved", "returned", "refunded"].includes(
+                            selectedOrder.status
+                          ) && (
+                            <Box display="flex" flexWrap="wrap" gap={1} mt={1.5} alignItems="center">
+                              <TextField
+                                size="small"
+                                placeholder="Refund UTR / Reference ID (optional)"
+                                value={refundReferenceDraft}
+                                onChange={(e) => setRefundReferenceDraft(e.target.value)}
+                                sx={{ minWidth: 220, bgcolor: "#fff" }}
+                              />
+                              <button
+                                type="button"
+                                className="sx-pill-btn sx-pill-btn--ghost"
+                                style={{ padding: "6px 14px", fontSize: 12 }}
+                                disabled={updatingRefund}
+                                onClick={() =>
+                                  handleUpdateRefundStatus(selectedOrder.id, "initiated")
+                                }
+                              >
+                                Mark Refund Initiated
+                              </button>
+                              <button
+                                type="button"
+                                className="sx-pill-btn sx-pill-btn--accent"
+                                style={{ padding: "6px 14px", fontSize: 12 }}
+                                disabled={updatingRefund}
+                                onClick={() =>
+                                  handleUpdateRefundStatus(selectedOrder.id, "completed")
+                                }
+                              >
+                                Mark Refund Completed
+                              </button>
+                            </Box>
+                          )}
+                      </Alert>
+                    </Grid>
+                  )}
                 </Grid>
               </Box>
             )}
           </DialogContent>
-          <DialogActions>
-            <Button onClick={() => {
-              setOpenOrderDialog(false);
-              setSelectedOrder(null);
-            }}>
+          <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+            <button
+              type="button"
+              className="sx-pill-btn sx-pill-btn--ghost"
+              onClick={() => {
+                setOpenOrderDialog(false);
+                setSelectedOrder(null);
+              }}
+            >
               Close
-            </Button>
+            </button>
+            {selectedOrder && (
+              <button
+                type="button"
+                className="sx-pill-btn sx-pill-btn--accent"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setLabelOrder(selectedOrder);
+                }}
+              >
+                <FiPrinter size={14} aria-hidden="true" /> Print Shipping Sticker
+              </button>
+            )}
           </DialogActions>
         </Dialog>
+
+        <ShippingLabelDialog
+          open={Boolean(labelOrder)}
+          order={labelOrder}
+          onClose={() => setLabelOrder(null)}
+        />
       </Container>
-    </>
+    </div>
   );
 };
 
 export default AdminPage;
-

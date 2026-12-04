@@ -1,26 +1,26 @@
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
+import { getFirebaseConfigResult } from "./config/env";
 
-const firebaseConfig = {
-  apiKey: process.env.REACT_APP_FIREBASE_API_KEY,
-  authDomain: process.env.REACT_APP_FIREBASE_AUTH_DOMAIN,
-  databaseURL: process.env.REACT_APP_FIREBASE_DATABASE_URL,
-  projectId: process.env.REACT_APP_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.REACT_APP_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.REACT_APP_FIREBASE_APP_ID,
-};
+const { config, error: configError } = getFirebaseConfigResult();
 
-const requiredConfig = ["apiKey", "authDomain", "projectId", "appId"];
-const missingConfig = requiredConfig.filter((key) => !firebaseConfig[key]);
+let app = null;
+let auth = null;
+let firebaseInitError = configError;
 
-if (missingConfig.length) {
-  throw new Error(
-    `Firebase client configuration is incomplete. Missing: ${missingConfig.join(", ")}. Check the build-time REACT_APP_FIREBASE_* variables.`
-  );
+if (config) {
+  try {
+    app = initializeApp(config);
+    auth = getAuth(app);
+  } catch (error) {
+    firebaseInitError = new Error(
+      `Unable to initialize Firebase client SDK: ${error?.message || "Unknown configuration error."}`
+    );
+  }
 }
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+if (firebaseInitError && typeof console !== "undefined") {
+  console.error(firebaseInitError.message);
+}
 
-export { app, auth };
+export { app, auth, firebaseInitError };

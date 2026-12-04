@@ -1,25 +1,27 @@
 import React, { useEffect, useState, useContext } from "react";
-import { useNavigate } from "react-router-dom";
-import useStore from "../store/useStore"; // Zustand store
-import { AuthContext } from "../context/AuthContext"; // Authentication context
+import { Link, useNavigate } from "react-router-dom";
+import useStore from "../store/useStore";
+import { AuthContext } from "../context/AuthContext";
 import {
-  Card,
-  CardMedia,
-  CardContent,
-  Typography,
   Button,
-  Grid,
-  IconButton,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
-  CircularProgress,
-  Box,
+  Typography,
 } from "@mui/material";
-import { Add, Remove, Delete, Login } from "@mui/icons-material";
-import { toast } from "react-toastify"; // Import toast for notifications
+import {
+  FiArrowRight,
+  FiChevronRight,
+  FiLogIn,
+  FiMinus,
+  FiPlus,
+  FiShoppingBag,
+  FiTrash2,
+} from "react-icons/fi";
+import { toast } from "react-toastify";
+import fallbackProductImage from "../assets/bg-home.jpeg";
 
 const Cart = () => {
   const navigate = useNavigate();
@@ -32,14 +34,13 @@ const Cart = () => {
     decrementCartItem,
     clearCart,
     isLoading,
-  } = useStore((state) => state); // Get Zustand state and actions
+  } = useStore((state) => state);
 
   const [openClearDialog, setOpenClearDialog] = useState(false);
-  const [localError, setLocalError] = useState(null); // Local state for user-facing errors
-  const [initialLoading, setInitialLoading] = useState(true); // Track initial load
+  const [localError, setLocalError] = useState(null);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [showLoginDialog, setShowLoginDialog] = useState(false);
 
-  // The authenticated Firestore cart is authoritative after sign-in.
   useEffect(() => {
     if (authLoading) return;
     let active = true;
@@ -65,10 +66,11 @@ const Cart = () => {
       }
     };
     loadCartData();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [authLoading, isAuthenticated, userId, fetchCart]);
 
-  // Store cart in localStorage whenever it updates
   useEffect(() => {
     if (cart) {
       localStorage.setItem("cart", JSON.stringify(cart));
@@ -105,54 +107,37 @@ const Cart = () => {
   const handleClearCart = async () => {
     if (isAuthenticated && userId) {
       setLocalError(null);
-
-      // Set loading state directly from Zustand
-      // useStore.setState({ isLoading: true }); // Set isLoading to true for progress indication
-
       try {
         await clearCart();
-        setOpenClearDialog(false); // Close the confirmation dialog
+        setOpenClearDialog(false);
         toast.success("Cart cleared successfully!");
       } catch (error) {
         setLocalError(error.message || "Failed to clear cart. Please try again.");
-      } finally {
-        // useStore.setState({ isLoading: false }); // Reset loading state when done
       }
     } else {
       setLocalError("User is not authenticated.");
     }
   };
 
-  // Calculate totals
   const subtotal = cart.reduce((acc, item) => {
     const price = Number(item.price) || 0;
     const quantity = Number(item.quantity) || 0;
     return acc + price * quantity;
   }, 0);
 
-  const tax = subtotal * 0.1; // Assume 10% sales tax
+  const tax = subtotal * 0.1;
   const shipping = cart.length > 0 ? 50 : 0;
   const grandTotal = subtotal + tax + shipping;
 
-  // Login Dialog
-  const handleLoginDialogClose = () => {
-    setShowLoginDialog(false);
-  };
-
-  const handleLogin = () => {
-    setShowLoginDialog(false);
-    navigate("/login");
-  };
-
   return (
-    <>
-      {/* Login Dialog */}
-      <Dialog open={showLoginDialog} onClose={handleLoginDialogClose}>
-        <DialogTitle>
-          <Box display="flex" alignItems="center" gap={1}>
-            <Login color="primary" />
-            <Typography variant="h6">Login Required</Typography>
-          </Box>
+    <div className="page-shell">
+      <Dialog
+        open={showLoginDialog}
+        onClose={() => setShowLoginDialog(false)}
+        PaperProps={{ className: "sx-dialog-paper" }}
+      >
+        <DialogTitle sx={{ fontFamily: "'Manrope', sans-serif", fontWeight: 800 }}>
+          Login Required
         </DialogTitle>
         <DialogContent>
           <Typography variant="body1" gutterBottom>
@@ -162,152 +147,218 @@ const Cart = () => {
             Your cart items will be saved and available after you log in.
           </Typography>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={handleLoginDialogClose} color="secondary">
+        <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+          <Button onClick={() => setShowLoginDialog(false)} sx={{ color: "#211d1b" }}>
             Continue Shopping
           </Button>
-          <Button onClick={handleLogin} variant="contained" color="primary" startIcon={<Login />}>
-            Login
-          </Button>
+          <button
+            type="button"
+            className="sx-pill-btn sx-pill-btn--accent"
+            onClick={() => {
+              setShowLoginDialog(false);
+              navigate("/login");
+            }}
+          >
+            <FiLogIn aria-hidden="true" /> Login
+          </button>
         </DialogActions>
       </Dialog>
+
+      <section className="page-hero">
+        <div className="page-hero__orb" aria-hidden="true" />
+        <div className="page-hero__grid" aria-hidden="true" />
+        <div className="page-hero__inner">
+          <nav className="page-breadcrumb" aria-label="Breadcrumb">
+            <Link to="/">Home</Link>
+            <FiChevronRight aria-hidden="true" />
+            <span aria-current="page">Shopping Bag</span>
+          </nav>
+          <div className="page-hero__row">
+            <div>
+              <span className="eyebrow eyebrow--dark">
+                <span className="eyebrow-dot" /> YOUR BAG
+              </span>
+              <h1>
+                Your <em>Cart</em> ({cart.length} {cart.length === 1 ? "item" : "items"})
+              </h1>
+              <p>Review your picks before heading to Cash on Delivery checkout.</p>
+            </div>
+            <Link to="/products" className="sx-pill-btn sx-pill-btn--ghost">
+              Continue shopping <FiArrowRight aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </section>
 
       <div className="cart-page">
-        <Typography variant="h4" align="center" gutterBottom>
-          Your Cart ({cart.length} items)
-        </Typography>
-
-      {initialLoading || isLoading ? (
-        <Box
-          display="flex"
-          flexDirection="column"
-          justifyContent="center"
-          alignItems="center"
-          minHeight="400px"
-        >
-          <CircularProgress size={60} />
-          <Typography variant="body1" style={{ marginTop: 20 }}>
-            Loading your cart...
-          </Typography>
-        </Box>
-      ) : localError ? (
-        <Typography align="center" color="error">
-          {localError}
-        </Typography>
-      ) : cart.length === 0 ? (
-        <Typography align="center" style={{ fontSize: "18px", color: "#888" }}>
-          Your cart is empty
-        </Typography>
-      ) : (
-        <>
-          {cart.map((item) => (
-            <Card key={item.productId} sx={{ display: "flex", mb: 2, p: 2 }}>
-              <CardMedia
-                component="img"
-                image={item.imageUrl}
-                alt={item.name}
-                sx={{ width: 100, height: 100, objectFit: "cover", borderRadius: 1 }}
-              />
-              <CardContent sx={{ flex: "1 0 auto" }}>
-                <Typography variant="h6">{item.name}</Typography>
-                <Typography variant="body2" color="textSecondary">
-                  Price: Rs.{Number(item.price || 0).toFixed(2)}
-                </Typography>
-
-                {/* Quantity Control */}
-                <Grid container alignItems="center" spacing={1} sx={{ mt: 1 }}>
-                  <Grid item>
-                    <IconButton
-                      size="small"
-                      color="primary"
-                      onClick={() => handleDecrementItem(item.productId)}
-                      disabled={item.quantity <= 1}
-                    >
-                      <Remove />
-                    </IconButton>
-                  </Grid>
-                  <Grid item>
-                    <Typography variant="body1">{item.quantity}</Typography>
-                  </Grid>
-                  <Grid item>
-                    <IconButton
-                      size="small"
-                      color="primary"
-                      onClick={() => handleAddItem(item.productId)}
-                    >
-                      <Add />
-                    </IconButton>
-                  </Grid>
-                </Grid>
-              </CardContent>
-
-              {/* Remove Item */}
-              <IconButton
-                color="error"
-                onClick={() => handleRemoveItem(item.productId)}
-                sx={{ alignSelf: "center" }}
-              >
-                <Delete />
-              </IconButton>
-            </Card>
-          ))}
-
-          <Divider sx={{ my: 2 }} />
-
-          {/* Cart Summary */}
-          <div style={{ textAlign: "right", marginBottom: "20px" }}>
-            <Typography variant="h6">Subtotal: Rs.{subtotal.toFixed(2)}</Typography>
-            <Typography variant="body2" color="textSecondary">
-              Sales Tax (10%): Rs.{tax.toFixed(2)}
-            </Typography>
-            <Typography variant="h5" fontWeight="bold">
-              Grand Total: Rs.{grandTotal.toFixed(2)}
-            </Typography>
+        {initialLoading || isLoading ? (
+          <div style={{ display: "grid", placeItems: "center", minHeight: 320, textAlign: "center" }}>
+            <div>
+              <CircularProgress size={48} sx={{ color: "#ff633e" }} />
+              <p style={{ marginTop: 16, color: "#6c635c", fontWeight: 600 }}>Loading your cart...</p>
+            </div>
           </div>
+        ) : localError ? (
+          <div className="sx-card sx-card--pad" style={{ textAlign: "center", maxWidth: 520, margin: "24px auto" }}>
+            <p style={{ color: "#b43c25", fontWeight: 700, margin: "0 0 16px" }}>{localError}</p>
+            <button type="button" className="sx-pill-btn sx-pill-btn--accent" onClick={() => fetchCart()}>
+              Try again
+            </button>
+          </div>
+        ) : cart.length === 0 ? (
+          <div className="sx-card sx-card--pad" style={{ textAlign: "center", maxWidth: 520, margin: "24px auto", padding: "48px 24px" }}>
+            <div
+              style={{
+                width: 58,
+                height: 58,
+                borderRadius: "50%",
+                background: "#f5eee4",
+                color: "#ff633e",
+                display: "grid",
+                placeItems: "center",
+                margin: "0 auto 14px",
+                fontSize: 24,
+              }}
+            >
+              <FiShoppingBag />
+            </div>
+            <h2 style={{ fontFamily: "Manrope, sans-serif", fontSize: 22, fontWeight: 800, margin: "0 0 8px" }}>
+              Your cart is empty
+            </h2>
+            <p style={{ color: "#77716c", fontSize: 14, margin: "0 0 22px" }}>
+              Explore our collection to find everyday favourites you will love.
+            </p>
+            <button
+              type="button"
+              className="sx-pill-btn sx-pill-btn--accent"
+              onClick={() => navigate("/products")}
+            >
+              Browse products <FiArrowRight aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <div className="sx-cart-grid">
+            <div>
+              {cart.map((item) => (
+                <div className="sx-card sx-cart-item" key={item.productId}>
+                  <img
+                    src={item.imageUrl || fallbackProductImage}
+                    alt={item.name}
+                    className="sx-cart-thumb"
+                  />
+                  <div className="sx-cart-info">
+                    <h3>{item.name}</h3>
+                    <p className="sx-cart-price">Price: ₹{Number(item.price || 0).toFixed(2)}</p>
+                    <div className="sx-qty-stepper">
+                      <button
+                        type="button"
+                        className="sx-qty-btn"
+                        aria-label={`Decrease quantity of ${item.name}`}
+                        onClick={() => handleDecrementItem(item.productId)}
+                        disabled={item.quantity <= 1}
+                      >
+                        <FiMinus size={13} />
+                      </button>
+                      <span style={{ fontWeight: 800, fontSize: 14, minWidth: 18, textAlign: "center" }}>
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        className="sx-qty-btn"
+                        aria-label={`Increase quantity of ${item.name}`}
+                        onClick={() => handleAddItem(item.productId)}
+                      >
+                        <FiPlus size={13} />
+                      </button>
+                    </div>
+                  </div>
 
-          {/* Checkout & Clear Cart Buttons */}
-          <Grid container spacing={2} justifyContent="flex-end">
-            <Grid item>
-              <Button 
-                variant="contained" 
-                color="primary" 
-                size="large"
-                onClick={() => navigate("/checkout")}
-              >
-                Checkout
-              </Button>
-            </Grid>
-            <Grid item>
-              <Button
-                variant="contained"
-                color="error"
-                size="large"
-                onClick={() => setOpenClearDialog(true)}
-              >
-                Clear Cart
-              </Button>
-            </Grid>
-          </Grid>
-        </>
-      )}
+                  <button
+                    type="button"
+                    className="sx-pill-btn sx-pill-btn--danger"
+                    style={{ padding: "8px 12px" }}
+                    aria-label={`Remove ${item.name}`}
+                    onClick={() => handleRemoveItem(item.productId)}
+                  >
+                    <FiTrash2 size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
 
-      {/* Confirmation Dialog for Clearing Cart */}
-      <Dialog open={openClearDialog} onClose={() => setOpenClearDialog(false)}>
-        <DialogTitle>Clear Cart</DialogTitle>
-        <DialogContent>
-          <Typography>Are you sure you want to clear all items from your cart?</Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpenClearDialog(false)} color="primary">
-            Cancel
-          </Button>
-          <Button onClick={handleClearCart} color="error">
+            <aside className="sx-card sx-card--pad" aria-label="Cart summary">
+              <h2 style={{ fontFamily: "Manrope, sans-serif", fontSize: 20, fontWeight: 800, margin: "0 0 16px" }}>
+                Order Summary
+              </h2>
+              <div className="sx-summary-row">
+                <span>Subtotal</span>
+                <span>Subtotal: ₹{subtotal.toFixed(2)}</span>
+              </div>
+              <div className="sx-summary-row">
+                <span>Sales Tax (10%)</span>
+                <span>Sales Tax (10%): ₹{tax.toFixed(2)}</span>
+              </div>
+              <div className="sx-summary-row">
+                <span>Shipping</span>
+                <span>₹{shipping.toFixed(2)}</span>
+              </div>
+              <div className="sx-summary-total">
+                <span>Grand Total</span>
+                <span>Grand Total: ₹{grandTotal.toFixed(2)}</span>
+              </div>
+
+              <div style={{ display: "grid", gap: 10, marginTop: 22 }}>
+                <button
+                  type="button"
+                  className="sx-pill-btn sx-pill-btn--accent"
+                  style={{ width: "100%", padding: "14px 20px" }}
+                  onClick={() => navigate("/checkout")}
+                >
+                  Checkout <FiArrowRight aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="sx-pill-btn sx-pill-btn--danger"
+                  style={{ width: "100%" }}
+                  onClick={() => setOpenClearDialog(true)}
+                >
+                  Clear Cart
+                </button>
+              </div>
+            </aside>
+          </div>
+        )}
+
+        <Dialog
+          open={openClearDialog}
+          onClose={() => setOpenClearDialog(false)}
+          PaperProps={{ className: "sx-dialog-paper" }}
+        >
+          <DialogTitle sx={{ fontFamily: "'Manrope', sans-serif", fontWeight: 800 }}>
             Clear Cart
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </DialogTitle>
+          <DialogContent>
+            <Typography>Are you sure you want to clear all items from your cart?</Typography>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+            <button
+              type="button"
+              className="sx-pill-btn sx-pill-btn--ghost"
+              onClick={() => setOpenClearDialog(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="sx-pill-btn sx-pill-btn--danger"
+              onClick={handleClearCart}
+            >
+              Clear Cart
+            </button>
+          </DialogActions>
+        </Dialog>
       </div>
-    </>
+    </div>
   );
 };
 

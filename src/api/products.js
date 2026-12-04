@@ -1,6 +1,7 @@
-import axios from 'axios';
+import axios from "axios";
+import { API_URL } from "../config/env";
 
-const BASE_URL = process.env.REACT_APP_API_URL || 'https://shopxpress-backend.onrender.com/api';
+const BASE_URL = API_URL;
 
 export const fetchProducts = async () => {
   try {
@@ -18,7 +19,7 @@ export const addProduct = async (productData) => {
   Object.keys(productData).forEach((key) => formData.append(key, productData[key]));
 
   return axios.post(`${BASE_URL}/add-product`, formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
+    headers: { "Content-Type": "multipart/form-data" },
   });
 };
 

@@ -1,8 +1,7 @@
 import { create } from "zustand";
 import axios from "axios";
 import { auth } from "../firebase";
-
-const API_URL = (process.env.REACT_APP_API_URL || "https://shopxpress-backend.onrender.com/api").replace(/\/$/, "");
+import { API_URL } from "../config/env";
 
 const readStoredCart = () => {
   try {
@@ -14,7 +13,7 @@ const readStoredCart = () => {
 };
 
 const getAuthConfig = async () => {
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   if (!user) {
     throw new Error("Please sign in to manage your cart.");
   }

@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - security/phase-4-payment-and-privacy
+      - fix/main
   pull_request:
     branches:
       - main
